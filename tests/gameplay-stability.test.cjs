@@ -23,6 +23,7 @@ function loadApp(pressure, storage = new Map([['tf-noir-pressure-v1', String(pre
     querySelectorAll: selector => ({
       '[data-go]': [Object.assign(node('home'), {dataset:{go:'home'}}), Object.assign(node('profile'), {dataset:{go:'profile'}})],
       '[data-client]': ['analyst','driver','woman','novice'].map(client=>Object.assign(node(client), {dataset:{client}})),
+      '[data-drill]': Array.from({length:10},(_,i)=>Object.assign(node('drill-C'+(i+1)),{dataset:{drill:'C'+(i+1)}})),
       '[data-filter]': ['all','shift','practice'].map(filter=>Object.assign(node('filter-'+filter), {dataset:{filter}})),
       '.choices .answer': [0,1,2,3].map(node)
     })[selector] || []
@@ -47,7 +48,7 @@ function loadApp(pressure, storage = new Map([['tf-noir-pressure-v1', String(pre
       setItem(key,value){faults.beforeWrite?.(key,value);storage.set(key,value)},
       removeItem:key=>storage.delete(key)
     },
-    confirm:()=>true,
+    confirm:faults.confirm??(()=>true),
     navigator:faults.clipboardUnavailable?{}:{clipboard:{writeText:async text=>{await faults.clipboard?.();clip=text}}},
     setInterval(callback, ms) { assert.equal(ms,1000); intervals.set(++nextInterval,callback); return nextInterval; },
     clearInterval:id=>intervals.delete(id),
@@ -83,7 +84,7 @@ function loadApp(pressure, storage = new Map([['tf-noir-pressure-v1', String(pre
     }
   };
   return {click,choose,tick,intervals,tones,node,root,storage,temporaryFields,history:()=>JSON.parse(storage.get('tf-noir-training-v1')||'[]'),clipboard:()=>clip,
-    report:env.TrainingReport,
+    stage:()=>stage, engine:env.TrainingEngine, data:env.TRAINING_DATA, report:env.TrainingReport,
     setIdentity(name,club){node('#managerName').value=name;node('#managerClub').value=club;node('#managerName').oninput()},
     completeCall(){for(let i=0;i<10;i++)choose()},
     practice(client='analyst'){click('#free');click(client)}};
@@ -478,18 +479,102 @@ test('Смена показывает и копирует причину нез�
   assert.match(lines.join('\n'),/Итого 76\/80 · смена не зачтена/u);
 });
 
+const rushReminder='У меня мало времени. Давайте быстрее, пожалуйста.';
+
+function callView(app){
+  const html=app.root.innerHTML;
+  return {
+    line:html.match(/<p class="customer">(.*?)<\/p>/u)?.[1],
+    trust:Number(html.match(/<i style="width:(\d+)%"><\/i>/u)?.[1]),
+    notes:html.match(/<aside class="dossier">(.*?)<\/aside>/u)?.[1],
+    choices:[...html.matchAll(/class="answer-text">(.*?)<\/span>/gu)].map(match=>match[1])
+  };
+}
+
+test('Тайм-аут оставляет реплику, заметки и порядок четырёх кнопок на текущем этапе',()=>{
+  const cases=[
+    [0,'C1',/сколько стоит карта\? Хочу попробовать заниматься/u],
+    [1,'C2',/Илья\. Хотел бы узнать/u],
+    [4,'C5',/Хочу набрать мышечную массу/u],
+    [4,'C5',/С временем пока рано решать/u,3],
+    [6,'C9',/А дальше обязательно постоянно заниматься с персональным тренером\?/u],
+    [8,'C8',/Лучше помесячно\. Как это работает\?/u],
+    [9,'C10',/не хочется сразу покупать ещё и пакет тренировок/u]
+  ];
+  for(const [moves,criterion,prompt,miss] of cases){
+    const app=loadApp(true,undefined,{practiceClient:'novice',practiceOpening:3});
+    app.practice('novice');
+    for(let i=0;i<moves;i++) app.choose(i===miss?a=>a.id.endsWith('-C4-2'):'correct');
+    const before=callView(app);
+    assert.match(before.line,prompt);
+    assert.equal(before.choices.length,4);
+    if(moves>=4&&miss===undefined)assert.match(before.notes,/набрать мышечную массу/u);
+    assert.doesNotMatch(app.root.innerHTML,/<div class="rush">/u);
+
+    const timer=app.intervals.keys().next().value;
+    app.tick(32);
+    assert.equal(app.node('#timer').textContent,'1');
+    app.tick(1);
+    assert.deepEqual(callView(app),{...before,trust:before.trust-8});
+    assert.equal(app.root.innerHTML.split(rushReminder).length-1,1);
+    assert.ok(app.root.innerHTML.includes(`<div class="rush">${rushReminder}</div>`));
+    assert.match(app.root.innerHTML,/<b id="timer">33<\/b>/u);
+    assert.equal(app.intervals.size,1);
+    assert.notEqual(app.intervals.keys().next().value,timer);
+
+    app.choose();
+    assert.doesNotMatch(app.root.innerHTML,/<div class="rush">/u);
+    for(let i=moves+1;i<10;i++)app.choose();
+    assert.equal(app.intervals.size,0);
+    const [record]=app.history();
+    assert.equal(record.answers[moves].criterion,criterion);
+    assert.deepEqual(record.timeouts,[{criterion,trustBefore:before.trust,trustAfter:before.trust-8}]);
+  }
+});
+
+test('При переигрывании предупреждение сбрасывается, а без давления таймер и предупреждение отсутствуют',()=>{
+  const app=loadApp(true,undefined,{practiceClient:'novice',practiceOpening:3});
+  app.practice('novice');
+  const original=callView(app).line;
+  app.tick(33);
+  app.completeCall();
+  assert.deepEqual(app.history()[0].timeouts,[{criterion:'C1',trustBefore:50,trustAfter:42}]);
+  assert.equal(app.intervals.size,0);
+  app.click('#replay');
+  assert.equal(callView(app).line,original);
+  assert.doesNotMatch(app.root.innerHTML,/<div class="rush">/u);
+  assert.match(app.root.innerHTML,/<b id="timer">33<\/b>/u);
+  assert.equal(app.intervals.size,1);
+
+  const calm=loadApp(false,undefined,{practiceClient:'novice',practiceOpening:3});
+  calm.practice('novice');
+  assert.equal(callView(calm).line,original);
+  for(let i=0;i<10;i++){
+    assert.doesNotMatch(calm.root.innerHTML,/<div class="rush">|id="timer"/u);
+    assert.equal(calm.intervals.size,0);
+    calm.choose();
+  }
+  assert.equal(calm.history()[0].timeouts,undefined);
+});
+
 test('Таймер — отдельные события, один интервал и одна запись после обрыва', async()=>{
   const app=loadApp(true);
   app.click('#shift');
+  const opening=callView(app);
   app.tick(32);
   assert.equal(app.node('#timer').textContent,'1');
   app.tick(1);
-  assert.match(app.root.innerHTML,/очень ограничен/);
+  assert.equal(app.root.innerHTML.split(rushReminder).length-1,1);
   app.tick(33);
+  assert.deepEqual(callView(app),{...opening,trust:34});
+  assert.equal(app.root.innerHTML.split(rushReminder).length-1,1);
   const staleTick=app.intervals.values().next().value;
   const staleClick=app.node(0).onclick;
   app.tick(99);
   assert.match(app.root.innerHTML,/ЗВОНОК 2 ИЗ 4/);
+  assert.doesNotMatch(app.root.innerHTML,/<div class="rush">/u);
+  assert.equal(callView(app).trust,50);
+  assert.match(app.root.innerHTML,/<b id="timer">33<\/b>/u);
   staleTick();
   staleClick();
   const [first]=app.history();
@@ -786,4 +871,55 @@ test('После обрыва и отказа записи ручной отчё
   assert.match(app.node('#reportText').value,/Результат: 0\/20[\s\S]*hangup/);
   assert.match(app.node('#reportText').value,/Истечения времени: 5\. Этапы: C1\./);
   assert.equal(app.history().length,0);
+});
+
+test('Разбор C8 показывает пример для озвученного барьера, а отчёт указывает пропуск C8',async()=>{
+  for(const [opening,pattern] of [[0,/отдельная рекуррентная карта/iu],[3,/банковскую рассрочку/iu]]){
+    const app=loadApp(false,undefined,{practiceClient:'novice',practiceOpening:opening});
+    app.practice('novice');
+    for(let i=0;i<8;i++) app.choose();
+    app.choose('rough');
+    app.choose();
+    const quote=app.root.innerHTML.match(/class="review-quote">([^<]+)/u)?.[1];
+    assert.match(quote,pattern);
+    await app.click('#copy');
+    assert.match(app.clipboard(),/18\/20/u);
+    assert.match(app.clipboard(),/провалы \(0\/2\): C8/u);
+  }
+});
+
+test('Отмена выхода сохраняет звонок и интервал, подтверждение сохраняет только завершённые звонки',()=>{
+  for(const pressure of [false,true]) for(const shift of [false,true]){
+    let allow=false;
+    const app=loadApp(pressure,undefined,{confirm:message=>{
+      assert.match(message,/Прервать текущий звонок/);
+      assert.equal(message.includes('смена останется незавершённой'),shift);
+      return allow;
+    }});
+    if(shift){app.click('#shift');app.completeCall()}else app.practice();
+    for(let i=0;i<4;i++)app.choose();
+    if(pressure)app.tick(3);
+    const html=app.root.innerHTML,stage=app.stage(),timer=[...app.intervals.keys()];
+    app.click('home');
+    assert.equal(app.root.innerHTML,html);
+    assert.equal(app.stage(),stage);
+    assert.deepEqual([...app.intervals.keys()],timer);
+    if(pressure){app.tick(1);assert.equal(app.node('#timer').textContent,'29')}
+    allow=true;app.click('profile');
+    assert.match(app.root.innerHTML,/СТАТИСТИКА ТРЕНАЖЁРА/);
+    assert.equal(app.intervals.size,0);
+    assert.equal(app.history().length,shift?1:0);
+    assert.equal(savedHistory(app).incompleteShifts,shift?1:0);
+  }
+});
+test('Микроотработка показывает выбранный движком эталон для каждого критерия и гостя',()=>{
+  for(const id of ['analyst','driver','woman','novice'])for(let i=1;i<=10;i++){
+    const app=loadApp(false);
+    const guest=app.data.clients.find(c=>c.id===id);
+    app.engine.mix=()=>[guest,...app.data.clients.filter(c=>c!==guest)];
+    app.setIdentity('Павел','Клуб 1');app.click('profile');app.click('drill-C'+i);
+    const right=app.stage().answers.find(a=>a.events.includes('C'+i));
+    const expected=right.text.replaceAll('Анастасия','Павел').replaceAll('Южное Бутово','Клуб 1');
+    app.choose('soft');assert.ok(app.root.innerHTML.includes('<q>'+expected+'</q>'));
+  }
 });

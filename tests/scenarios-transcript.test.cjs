@@ -8,6 +8,7 @@ require('../scenarios.js');
 require('../engine.js');
 
 const expectedOrder = ['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C9', 'C7', 'C8', 'C10'];
+const openingPaymentSignals = {analyst:/годовые карты.*способы оплаты/iu,driver:/сразу.*разбить оплату/iu,woman:/годовую карту.*способы оплаты/iu,novice:/не хочу брать карту на год.*месяцам/iu};
 const clients = window.TRAINING_DATA.clients;
 
 function scoredAnswer(step) {
@@ -25,11 +26,7 @@ function recoveryLead(clientId, failedCriterion, session) {
     const kind=/(супруг|муж|жен(?:а|у|ой|е)|коллег|друг|подруг|с семь)/i.test(reply)?'companion':/(знакомств|первого визит|встреч)/i.test(reply)?'visit':/(распис|график|слот|врем[яеи])/i.test(reply)?'schedule':/(карт|формат|тариф|стоим|цен|семейн)/i.test(reply)?'card':'other';
     return window.TRAINING_DATA.c5RecoveryCopy[clientId][kind];
   }
-  if (failedCriterion === 'C8') {
-    const reply=session.lastClientReply||'';
-    const kind=/(перв.{0,12}плат|платеж|платёж|списан|автоспис)/i.test(reply)?'payment':/(прозрач|схема понятн|условия ясн|теперь понятн|всё понятн)/i.test(reply)?'clear':/(срав|только сразу|разн.{0,15}способ|распределить оплат)/i.test(reply)?'comparison':'default';
-    return window.TRAINING_DATA.c8RecoveryCopy[clientId][kind];
-  }
+  if (failedCriterion === 'C8') return window.TRAINING_DATA.paymentRecovery.get(session.lastClientReply);
   if (failedCriterion === 'C4' && /(не решил[аи]?|не решила|не определил[аи]?|пока не решил|пока не решила|не объяснил[аи].*(?:результат|задач)|какой результат.*приоритет|какую задачу.*главн|трудно сформулировать результат|пока только присматриваюсь|не знаю.*присматриваюсь)/i.test(session.lastClientReply || ''))
     return window.TRAINING_DATA.c4PauseBridge;
   if (failedCriterion === 'C4' && /(плав|спин|энерг|восстан|тонус|выносл|переключ|дорог|маршрут|график|комфорт|перегруз|поддерж|регулярн|форму|заниматься.*после)/i.test(session.lastClientReply || ''))
@@ -153,15 +150,15 @@ test('four archetypes produce coherent, non-repeating ideal call transcripts', (
     const priceOffer = ideal.find(turn => turn.criterion === 'C7').manager;
     assert.doesNotMatch(priceOffer, /89\s?100\s?₽/i, `${client.id}: C7 states the annual price in rubles`);
     assert.match(priceOffer, /в среднем от 4\s?000\s?₽ в месяц/i, `${client.id}: C7 includes the monthly equivalent`);
-    assert.match(priceOffer, /(ценност|бассейн|комфорт|тишин|врем|поддерж|начать|после работы)/i,
+    assert.match(priceOffer, /(плавани|вечерн|комфорт|тишин|поддерж|после работы)/i,
       `${client.id}: C7 connects price to client value`);
     assert.match(priceOffer, /12 месяцев/i,
       `${client.id}: C7 names payment formats`);
-    assert.match(priceOffer, /встреч[^?]*\?/i,
+    assert.match(priceOffer, /оплатить годовую карту\?$/i,
       `${client.id}: C7 closes with the agreed choice question`);
     assert.doesNotMatch(priceOffer, /замороз/i, `${client.id}: C7 does not ask about freezing`);
-    assert.match(reply('C7'), /помесячн.*(как устроен|сколько|внести)/i,
-      `${client.id}: C7 reply asks about monthly payment details in plain language`);
+    assert.match(reply('C7'), openingPaymentSignals[client.id],
+      `${client.id}: C7 reply expresses the guest’s own payment concern`);
     assert.doesNotMatch(reply('C7'), /рекуррент/i,
       `${client.id}: C7 customer reply must not use the manager's C8 terminology`);
     const c8Choices=context.steps.find(step=>step[0]==='C8')[2];
@@ -250,8 +247,8 @@ test('C7 customer replies use plain language and C3 recovery reopens experience 
     assert.ok(beforeC8.every(([, ,answers])=>answers.every(answer=>!/рекуррент/i.test(answer.reply))),
       `${client.id}: customer must not use C8 terminology before it is introduced`);
     const c7=steps.find(step=>step[0]==='C7')[2];
-    assert.match(c7.find(answer=>answer.events.includes('C7')).reply,/помесячн.*как устроен|помесячн.*сколько/i,
-      `${client.id}: customer asks naturally about monthly payments`);
+    assert.match(c7.find(answer=>answer.events.includes('C7')).reply,openingPaymentSignals[client.id],
+      `${client.id}: customer expresses the payment concern for this opening`);
 
     let session=TrainingEngine.start(client,'practice',0);
     for (const criterion of ['C1','C2']) {
@@ -430,9 +427,10 @@ test('every missed criterion produces a persona-aware recovery answer on the nex
         const signal = expectedSignals[`${failedCriterion}>${nextCriterion}`];
         if (signal && (failedCriterion !== 'C9' || /(точн|дат[ауые]|врем[яеи]|слот|заранее|согласован|организован|не понят)/i.test(session.lastClientReply)))
           assert.match(recovered.text, signal, `${client.id}: ${failedCriterion} recovery wording`);
-        if(failedCriterion==='C8'&&/(перв.{0,12}плат|платеж|платёж|списан|автоспис)/i.test(session.lastClientReply))
-          assert.match(recovered.text,/вступительн.*ежемесяч|ежемесяч.*вступительн/i,
-            `${client.id}: C8 payment recovery clarifies the initial fee and monthly charges`);
+        if(failedCriterion==='C8') {
+          assert.match(recovered.text,/банковск.{1,4} рассрочк|вступительн.{1,4} взнос.{1,6} ежемесячн.{1,4} автосписани/iu);
+          assert.ok(recovered.text.includes(expectedLead));
+        }
         if (failedCriterion === 'C6') {
           if (session.revealedClueIds.includes('C4'))
             assert.match(recovered.text, /(плав|маршрут|дорог|тишин|сервис|комфорт|атмосфер|поддерж|начать)/i,
@@ -1134,11 +1132,11 @@ test('Семейный Алексей выпадает случайно, а во
       if (criterion==='C7') {
         const [value, price] = best.text.split('При карте на 12 месяцев');
         assert.match(value,/на встрече.*(?:час|время)/iu);
-        assert.match(price,/в среднем от 4 000 ₽ в месяц.*за год или помесячный вариант\?$/u);
+        assert.match(price,/в среднем от 4 000 ₽ в месяц.*оплаты взрослой карты на год\?$/u);
         if (missed.includes('C4')) assert.doesNotMatch(value,/вернуться|без лишних поездок/u);
-        assert.match(best.reply,/Помесячно мне удобнее.*внести сначала.*списывать оплату\?/u);
+        assert.match(best.reply,/Вносить всё сразу неудобно.*распределить расходы\?/u);
         const payment=TrainingEngine.options(TrainingEngine.choose(call,best)).answers.find(a=>a.events.includes('C8'));
-        assert.match(payment.text,/вступительным взносом и ежемесячным автосписанием/u);
+        assert.match(payment.text,/сам год вам подходит.*банковскую рассрочку/u);
       }
       if (criterion==='C10') {
         assert.ok(!call.answers.some(a=>a.visitAgreement));
@@ -1242,9 +1240,9 @@ test('Обеденная ветка Максима учитывает восем
       }
       if(criterion==='C7'){
         if(!missed.includes('C3')&&!missed.includes('C4')){
-          assert.equal(best.text,'Сможете совмещать силовые и кардио в одном клубе рядом с работой. При карте на 12 месяцев — в среднем от 4 000 ₽ в месяц. Удобнее оплатить год или платить помесячно?');
+          assert.equal(best.text,'Сможете совмещать силовые и кардио в одном клубе рядом с работой. При карте на 12 месяцев — в среднем от 4 000 ₽ в месяц. Обсудим оплату годовой карты?');
         } else {
-          assert.match(best.text,/^На встрече.+При карте на 12 месяцев — в среднем от 4 000 ₽ в месяц.+год или платить помесячно\?$/u);
+          assert.match(best.text,/^На встрече.+При карте на 12 месяцев — в среднем от 4 000 ₽ в месяц.+оплату годовой карты\?$/u);
         }
         assert.match(best.reply,/^Помесячно.*Как это работает\?/u);
       }
@@ -1340,8 +1338,8 @@ test('Вечернее восстановление Максима учитыв�
         }
       }
       if(criterion==='C7'){
-        assert.match(best.text,/^.+При карте на 12 месяцев — в среднем от 4 000 ₽ в месяц.+за год или помесячно\?$/u);
-        assert.equal(best.reply,'Помесячно. Какие там условия?');
+        assert.match(best.text,/^.+При карте на 12 месяцев — в среднем от 4 000 ₽ в месяц.+оплате годовой карты\?$/u);
+        assert.equal(best.reply,'На год не возьму. Есть карта с оплатой по месяцам?');
       }
       if(criterion==='C10'){
         assert.ok(!call.answers.some(a=>a.visitAgreement));
@@ -1454,8 +1452,8 @@ test('Групповые занятия Елены учитывают раскр
         }
       }
       if(criterion==='C7'){
-        assert.match(best.text,/^Да, групповые занятия входят в карты\. Доступные классы зависят от формата\..+При карте на 12 месяцев — в среднем от 4 000 ₽ в месяц.+за год или помесячно\?$/u);
-        assert.match(best.reply,/условия помесячной оплаты\?/u);
+        assert.match(best.text,/^Да, групповые занятия входят в карты\. Доступные классы зависят от формата\..+При карте на 12 месяцев — в среднем от 4 000 ₽ в месяц.+оплате годовой карты\?$/u);
+        assert.match(best.reply,/не хочу покупать карту на год.*без годовой карты\?/u);
       }
       if(criterion==='C10'){
         assert.ok(!call.answers.some(a=>a.visitAgreement));
@@ -1562,8 +1560,8 @@ test('Персональный тренинг Елены разделяет ви
         }
       }
       if(criterion==='C7'){
-        assert.match(best.text,/^Вводная тренировка — в стартовом пакете, сверим наполнение карты\. Дальше персональные занятия оплачиваются отдельно\..+При карте на 12 месяцев — в среднем от 4 000 ₽ в месяц.+за год или помесячно\?$/u);
-        assert.match(best.reply,/Помесячный вариант тоже рассмотрю/u);
+        assert.match(best.text,/^Вводная тренировка — в стартовом пакете, сверим наполнение карты\. Дальше персональные занятия оплачиваются отдельно\..+При карте на 12 месяцев — в среднем от 4 000 ₽ в месяц.+оплате годовой карты\?$/u);
+        assert.match(best.reply,/годовой картой я пока сомневаюсь/u);
       }
       if(criterion==='C10'){
         assert.ok(!call.answers.some(a=>a.visitAgreement));
@@ -1680,11 +1678,11 @@ test('Снижение веса у Ильи учитывает нейтраль�
         assert.match(best.reply,/сколько стоит карта\?/u);
       }
       if(criterion==='C7'){
-        assert.match(best.text,/предусмотрена ли вводная.*При карте на 12 месяцев — в среднем от 4 000 ₽ в месяц.+за год или помесячно\?$/u);
-        assert.match(best.reply,/помесячно/u);
+        assert.match(best.text,/предусмотрена ли вводная.*При карте на 12 месяцев — в среднем от 4 000 ₽ в месяц.+оплате годовой карты\?$/u);
+        assert.match(best.reply,/карту на год пока не хочу.*по месяцам/u);
       }
       if(criterion==='C8'){
-        assert.match(best.text,/вступительный взнос и ежемесячное автосписание/u);
+        assert.match(best.text,/отдельная рекуррентная карта.*вступительный взнос и ежемесячное автосписание/u);
         assert.match(best.reply,/боюсь купить карту/u);
         assert.equal(/опять перестать заниматься/u.test(best.reply),!missed.includes('C3'));
       }
@@ -1929,4 +1927,101 @@ test('Тайм-ауты учитывают только время и довер
   assert.strictEqual(TrainingEngine.timeout(terminal),terminal);
   assert.equal(TrainingEngine.result(terminal).total,before.total);
   assert.equal(TrainingEngine.result(terminal).passed,false);
+});
+
+test('C7 → C8 → C10: годовая карта, барьер платежа, отказ от года и сомнение во всех сценариях', () => {
+  const expected={
+    analyst:['annual','unsure','annual','upfront'],driver:['upfront','annual','upfront','noYear'],
+    woman:['annual','unsure','noYear','unsure'],novice:['noYear','unsure','noYear','upfront']
+  };
+  const signals={
+    annual:/годовую карту я рассматриваю|рассматриваю.*годовую|на год интересно|год подходит|сравниваю годовые/iu,
+    upfront:/сразу.*неудобно|помесячно|разбить оплату/iu,
+    noYear:/на год не возьму|не хочу.*(?:год|брать)|на год пока не хочу/iu,
+    unsure:/сомневаюсь|сомнение|не уверен|трудно понять/iu
+  };
+  const forbidden=/беспроцент|без переплат|без первоначального|без штраф|без обязательств|гарантир|любой момент|одобрят|ставк|\d+\s*(?:%|месяц[ае]в? рассрочки)/iu;
+  let checked=0;
+  for(const client of clients) for(const opening of client.starts.keys()) for(let mask=0; mask<8; mask++){
+    let call=TrainingEngine.start(client,'practice',opening);
+    while(TrainingEngine.options(call).criterion!=='C7'){
+      const {criterion,answers}=TrainingEngine.options(call);
+      const bit=['C3','C4','C5'].indexOf(criterion);
+      const chosen=bit>=0 && (mask & (1<<bit)) ? answers.find(a=>a.id.endsWith('-2'))
+        : answers.find(a=>a.events.includes(criterion)) ?? answers.find(a=>a.id.endsWith('-C6-list'));
+      call=TrainingEngine.choose(call,chosen);
+    }
+    const kinds=new Set();
+    for(const price of TrainingEngine.options(call).answers){
+      const next=TrainingEngine.choose(call,price);
+      const kind=Object.keys(signals).find(k=>signals[k].test(next.lastClientReply));
+      assert.ok(kind,next.lastClientReply);
+      kinds.add(kind);
+      if(price.events.includes('C7')){
+        assert.equal(kind,expected[client.id][opening]);
+        assert.match(price.text,/в среднем от 4 000 ₽ в месяц/iu);
+        assert.match(price.text,/12 месяцев/iu);
+        assert.match(price.text,/годов|на год/iu);
+        assert.doesNotMatch(price.text,/рекуррент|автоспис|89\s?100|плат[её]ж.{0,20}4 000/iu);
+      }
+      assert.equal(next.answers.at(-1).earlyLeakTriggered,TRAINING_DATA.quotesAnnualPrice(price.text));
+      assert.equal(next.trust,Math.max(0,call.trust+price.delta-(next.answers.at(-1).earlyLeakTriggered?8:0)));
+      const stage=TrainingEngine.options(next);
+      assert.equal(stage.criterion,'C8');
+      const rows=stage.answers.slice().sort((a,b)=>a.id.localeCompare(b.id));
+      assert.deepEqual(rows.map(a=>[a.events,a.delta,a.rough]),[[['C8'],1,false],[[],-18,true],[[],0,false],[[],0,false]]);
+      assert.equal(new Set(rows.map(a=>a.text)).size,4);
+      const standard=rows[0].text;
+      if(kind==='annual'||kind==='upfront'){
+        assert.match(standard,/год/iu);
+        assert.match(standard,/целиком/iu);
+        assert.match(standard,/банковскую рассрочку/iu);
+        if(kind==='upfront') assert.match(standard,/На год заниматься вам удобно\?/u);
+      } else if(kind==='noYear') {
+        assert.match(standard,/отдельная рекуррентная карта.*вступительный взнос.*ежемесячное автосписание/iu);
+        assert.doesNotMatch(standard,/рассрочк/iu);
+      } else {
+        assert.match(standard,/одним платежом или сам срок/iu);
+        assert.doesNotMatch(standard,/рассрочк/iu);
+      }
+      if(kind!=='noYear')assert.doesNotMatch(standard,/рекуррент|автосписан|вступительн/iu);
+      for(const answer of rows){
+        assert.doesNotMatch(answer.text,forbidden);
+        assert.doesNotMatch(answer.text.replaceAll('4 000','').replaceAll('12 месяцев',''),/\d/u);
+        const close=TrainingEngine.choose(next,answer);
+        assert.equal(TrainingEngine.score(close).C8,answer===rows[0]?2:0);
+        assert.equal(close.answers.at(-1).earlyLeakTriggered,false);
+        if(close.done){assert.equal(close.outcome,'hangup');continue}
+        const last=TrainingEngine.options(close);
+        assert.equal(last.criterion,'C10');
+        const best=last.answers.find(a=>a.events.includes('C10'));
+        assert.match(best.text,/WhatsApp/);
+        if(answer!==rows[0]||kind==='unsure'){
+          assert.match(best.text,/рассрочк|вступительн.*автоспис/iu);
+          if(/не хочу|без покупки на год|нужна карта без|ходить целый год|при оформлении тоже/iu.test(close.lastClientReply))
+            assert.match(best.text,/отдельная рекуррентная карта/iu);
+          else assert.match(best.text,/банковск/iu);
+        }
+      }
+      checked++;
+    }
+    assert.equal(kinds.size,4);
+  }
+  assert.equal(checked,512);
+});
+
+test('Разделители в запрещённой цене сохраняют границы числа и штраф на каждом этапе',()=>{
+  const yes=['89100','89 100','89.100','89\u00a0100','89\u202f100'];
+  for(const x of yes)assert.ok(TRAINING_DATA.quotesAnnualPrice(x));
+  for(const x of ['89 000','89 101','189100','891000','4 000','189.100','89.1000'])assert.equal(TRAINING_DATA.quotesAnnualPrice(x),false);
+  let call=TrainingEngine.start(clients[0],'practice',0);
+  while(!call.done){
+    const stage=TrainingEngine.options(call),a=stage.answers.find(x=>x.events.includes(stage.criterion));
+    for(const x of yes){
+      const result=TrainingEngine.choose(call,{...a,text:x});
+      assert.equal(result.earlyPriceLeak,true);
+      assert.equal(result.trust,call.trust+a.delta-8);
+    }
+    call=TrainingEngine.choose(call,a);
+  }
 });

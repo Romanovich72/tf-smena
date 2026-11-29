@@ -106,6 +106,13 @@ window.TrainingEngine = (() => {
         }:answer);
       }
     }
+    if(criterion==='C8'){
+      answers=window.TRAINING_DATA.paymentOptions(session.context,session.lastClientReply,stepAnswers,clues.has('C3'));
+    }
+    const paymentLead=criterion==='C10' && window.TRAINING_DATA.paymentRecovery.get(session.lastClientReply);
+    if(paymentLead && session.lastOutcome==='standard'){
+      answers=answers.map(answer=>({...answer,text:joinRecovery(paymentLead,answer.text)}));
+    }
     if(!session.nameKnown){
       const guestName=guestNames[session.clientId];
       if(guestName)answers=answers.map(answer=>({...answer,text:answer.text.replaceAll(`${guestName}, `,'')}));
@@ -117,11 +124,12 @@ window.TrainingEngine = (() => {
         const kind=companyDisclosed?'companion':/(знакомств|первого визит|встреч)/i.test(reply)?'visit':/(распис|график|слот|врем[яеи])/i.test(reply)?'schedule':/(карт|формат|тариф|стоим|цен|семейн)/i.test(reply)?'card':'other';
         recovery=window.TRAINING_DATA.c5RecoveryCopy?.[session.clientId]?.[kind]||recovery;
       }
-      if(session.lastFailedCriterion==='C8'&&criterion==='C10'){
-        const reply=session.lastClientReply||'';
-        const kind=/(перв.{0,12}плат|платеж|платёж|списан|автоспис)/i.test(reply)?'payment':/(прозрач|схема понятн|условия ясн|теперь понятн|всё понятн)/i.test(reply)?'clear':/(срав|только сразу|разн.{0,15}способ|распределить оплат)/i.test(reply)?'comparison':'default';
-        recovery=window.TRAINING_DATA.c8RecoveryCopy?.[session.clientId]?.[kind]||recovery;
+      if(session.lastFailedCriterion==='C7'&&criterion==='C8'){
+        if(session.context.priceDetail) recovery=session.context.priceDetail+' '+recovery;
+        if(window.TRAINING_DATA.quotesAnnualPrice(session.answers.at(-1)?.text))
+          recovery='Поправлюсь: названная мной цена за год была неточной. '+recovery;
       }
+      if(session.lastFailedCriterion==='C8'&&criterion==='C10') recovery=paymentLead||recovery;
       const reopensExperience=criterion==='C4'&&session.lastFailedCriterion==='C3'&&/(хотел[аи]? сначала рассказать|не успел[аи]? рассказать|хотел[аи]? рассказать.*опыт|не рассказал[аи].*опыт|мешало заниматься раньше)/i.test(session.lastClientReply||'');
       if(reopensExperience){
         const repair=presentation?.experienceRepair??window.TRAINING_DATA.c4ExperienceRecoveryChoices?.[session.clientId];
