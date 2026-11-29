@@ -193,7 +193,7 @@ test('C6 route questions are acknowledged before the visit invitation', () => {
   assert.ok(c6,'driver C6 includes a reply asking how long the route takes');
   session=TrainingEngine.choose(session,{...c6,criterion:'C6'});
   const c9=TrainingEngine.options(session);
-  assert.ok(c9.answers.every(option=>option.text.startsWith('Понял, сначала коротко сориентирую по маршруту и времени в пути')),
+  assert.ok(c9.answers.every(option=>option.text.startsWith('Время в пути лучше проверить в обычный рабочий день. ')),
     'driver C9 choices acknowledge the route/time question before moving to the visit');
 });
 
@@ -261,12 +261,12 @@ test('C7 customer replies use plain language and C3 recovery reopens experience 
     const c4=TrainingEngine.options(session);
     const c4Standard=c4.answers.find(option=>option.events.includes('C4'));
     if(client.id==='novice'){
-      assert.match(c4Standard.text,/раньше вы не занимались|первой тренировк/i,
+      assert.match(c4Standard.text,/первым занятием в клубе/i,
         'novice recovery respects that the customer has no past club experience');
       assert.match(c4Standard.reply,/раньше не занимал|перв|тренер|перегруз/i);
     } else {
-      assert.match(c4Standard.text,/согласен|согласна/i,`${client.id}: manager acknowledges the customer's request to share experience`);
-      assert.match(c4Standard.text,/опыт важен.*расскажите коротко/i);
+      assert.match(c4Standard.text,/начнём с вашего опыта/i,`${client.id}: manager acknowledges the customer's request to share experience`);
+      assert.match(c4Standard.text,/с вашего опыта.*расскажите коротко/i);
       assert.match(c4Standard.text,/какую задачу хотите решить сейчас|какой первый результат/i);
       assert.match(c4Standard.reply,/раньше|прошл|прежн|мешал|не хватал|не устроил|не занимал|отнимал|дорог|шумн|переполн/i,
       `${client.id}: next client reply answers the repaired experience question`);
@@ -343,7 +343,7 @@ test('C4 and C6 choices adapt to the clues actually revealed', () => {
     known = select(known, 'C2', answer => correct(answer, 'C2'));
     known = select(known, 'C3', answer => correct(answer, 'C3'));
     const disclosedC4 = TrainingEngine.options(known);
-    assert.match(disclosedC4.prompt, client.id==='novice'?/раньше не занимался/i:/(опыт|рассказ|прежн)/i,
+    assert.match(disclosedC4.prompt, client.id==='novice'?/раньше не ходил в клуб/i:/(опыт|рассказ|прежн)/i,
       `${client.id}: C4 prompt reflects whether previous experience was disclosed`);
     assert.ok(disclosedC4.answers.every(answer => !/(бассейн|спин)/i.test(answer.text)),
       `${client.id}: C4 asks about motive without asserting an unspoken zone or pain`);
@@ -2224,4 +2224,41 @@ test('R-01: четыре нейтральных сценария меняют C1
   assert.equal(checked,960);
   assert.equal(endedAtC8,64);
   assert.ok(ranks.size>=3);
+});
+
+test('R-02/R-03: открытые вопросы и естественное восстановление в собранных диалогах', () => {
+  for (const client of clients) for (const opening of client.starts.keys()) {
+    let call=TrainingEngine.start(client,'practice',opening);
+    const standard=stage=>stage.answers.find(answer=>answer.events.includes(stage.criterion));
+    for (const criterion of ['C1','C2']) {
+      const stage=TrainingEngine.options(call);
+      assert.equal(stage.criterion,criterion);
+      call=TrainingEngine.choose(call,standard(stage));
+    }
+    const experience=standard(TrainingEngine.options(call));
+    if (client.id==='woman' && opening<2) {
+      assert.doesNotMatch(experience.text,/шум|тишин|сервис|персонал|очеред/iu);
+      assert.match(experience.reply,/шумно.*очереди/u);
+    }
+    if (client.id==='driver' && opening<2) assert.match(experience.reply,/зал нравился.*пробках/u);
+    if (client.id==='novice' && opening<2) {
+      assert.match(experience.text,/в клубе или вне его/u);
+      assert.match(experience.reply,/в клуб раньше не ходил/iu);
+    }
+    call=TrainingEngine.choose(call,experience);
+    const motive=standard(TrainingEngine.options(call));
+    assert.doesNotMatch(motive.text,/что.*важнее|или|раньше не занимались/iu);
+    assert.doesNotMatch(motive.reply,/^(?:и то и другое|скорее для отдыха)\./iu);
+    call=TrainingEngine.choose(call,motive);
+    call=TrainingEngine.choose(call,standard(TrainingEngine.options(call)));
+    const presentation=TrainingEngine.options(call);
+    for (const miss of presentation.answers.filter(answer=>!answer.events.includes('C6'))) {
+      const next=TrainingEngine.options(TrainingEngine.choose(call,miss));
+      const invite=standard(next);
+      assert.equal(next.criterion,'C9');
+      assert.equal(invite.recoveryFrom,'C6');
+      assert.doesNotMatch(invite.text,/(?:^|[^а-яё])(?:Понял[аи]?|Принял[аи]?|Согласен|Согласна)[,:]/u);
+      if (client.id==='driver' && opening<2) assert.ok((invite.text.match(/маршрут/giu)||[]).length<=1);
+    }
+  }
 });
