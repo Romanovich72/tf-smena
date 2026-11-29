@@ -307,7 +307,7 @@ test('Ветка снижения веса Ильи раскрывает зам�
   assert.match(notes(),/Хочет снизить вес, стать выносливее и энергичнее/u);
   assert.doesNotMatch(notes(),/посещать клуб один/u);
   app.choose();
-  assert.match(notes(),/Планирует посещать клуб один/u);
+  assert.match(notes(),/Скорее всего, будет заниматься один/u);
   for(let i=0;i<5;i++)app.choose();
   const [record]=app.history();
   assert.equal(record.contextIndex,2);

@@ -23,7 +23,7 @@ function recoveryLead(clientId, failedCriterion, session) {
     return window.TRAINING_DATA.c4ExperienceRecoveryLead[clientId];
   if (failedCriterion === 'C5') {
     const reply=session.lastClientReply||'';
-    const kind=/(супруг|муж|жен(?:а|у|ой|е)|коллег|друг|подруг|с семь)/i.test(reply)?'companion':/(знакомств|первого визит|встреч)/i.test(reply)?'visit':/(распис|график|слот|врем[яеи])/i.test(reply)?'schedule':/(карт|формат|тариф|стоим|цен|семейн)/i.test(reply)?'card':'other';
+    const kind=TrainingEngine.trainingCompany(reply).kind==='visit'?'visit':/(знакомств|первого визит|встреч)/i.test(reply)?'visit':/(распис|график|слот|врем[яеи])/i.test(reply)?'schedule':/(карт|формат|тариф|стоим|цен|семейн)/i.test(reply)?'card':'other';
     return window.TRAINING_DATA.c5RecoveryCopy[clientId][kind];
   }
   if (failedCriterion === 'C8') return window.TRAINING_DATA.paymentRecovery.get(session.lastClientReply);
@@ -35,7 +35,7 @@ function recoveryLead(clientId, failedCriterion, session) {
     if(/дорог|маршрут|сколько обычно занимает|время в пути|какой вечерний слот/i.test(session.lastClientReply||''))
       return window.TRAINING_DATA.c6ReplyRecovery.route[clientId];
     if(/сервис|сопровожд|встреч|очеред|по шагам|первые упражнения|тренер/i.test(session.lastClientReply||''))return window.TRAINING_DATA.c6ReplyRecovery.service[clientId];
-    if(/не одному|не одна|вместе|друг|подруг|супруг|коллег|близк/i.test(session.lastClientReply||''))return window.TRAINING_DATA.c6ReplyRecovery.companion[clientId];
+    if(TrainingEngine.trainingCompany(session.lastClientReply).person)return window.TRAINING_DATA.c6ReplyRecovery.companion[clientId];
     const afterC6 = session.context.presentation?.afterC6;
     const motive = session.revealedClueIds.includes('C4');
     const experience = session.revealedClueIds.includes('C3');
@@ -1344,7 +1344,7 @@ test('Вечернее восстановление Максима учитыв�
       if(criterion==='C10'){
         assert.ok(!call.answers.some(a=>a.visitAgreement));
         const time=missed.includes('C5')?'18:30':'19:30';
-        assert.ok(best.text.endsWith(`завтра в ${time} удобно заглянуть?`));
+        assert.match(best.text,new RegExp(`на 10 минут завтра в ${time} удобно заглянуть\\?$`,'iu'));
         assert.ok(best.reply.startsWith(`Да, завтра в ${time}.`));
         assert.equal(TrainingEngine.choose(call,best).answers.at(-1).visitAgreement,'confirmed');
         assert.ok(answers.filter(a=>a!==best).every(a=>!a.visitAgreement));
@@ -1458,7 +1458,7 @@ test('Групповые занятия Елены учитывают раскр
       if(criterion==='C10'){
         assert.ok(!call.answers.some(a=>a.visitAgreement));
         const time=missed.includes('C5')?'18:30':'19:00';
-        assert.ok(best.text.endsWith(`завтра в ${time} удобно заглянуть?`));
+        assert.match(best.text,new RegExp(`на 10 минут завтра в ${time} удобно заглянуть\\?$`,'iu'));
         assert.ok(best.reply.startsWith(`Да, завтра в ${time} удобно.`));
         if(!missed.includes('C5')) assert.match(best.reply,/Уточню у подруги, сможет ли она\./u);
         assert.equal(TrainingEngine.choose(call,best).answers.at(-1).visitAgreement,'confirmed');
@@ -2024,4 +2024,94 @@ test('Разделители в запрещённой цене сохраняю
     }
     call=TrainingEngine.choose(call,a);
   }
+});
+
+test('C5 различает отрицание, возможное участие и сопровождение в фактических вариантах C6',()=>{
+  const cases=[
+    ['Буду заниматься с другом','together','с другом'],
+    ['Не буду заниматься с другом','unknown'],
+    ['Не с другом, а с супругой','together','с супругой'],
+    ['Буду ходить один','solo'],
+    ['Друг пока не определился','unknown'],
+    ['Возможно, коллега присоединится','possible','с коллегой'],
+    ['Друг придёт только посмотреть клуб','visit'],
+    ['Обычно один, иногда с супругой','together','с супругой'],
+    ['Пока не знаю, буду ли ходить с кем-то','unknown'],
+    ['Расскажите про стоимость карты','undisclosed']
+  ];
+  for(const client of clients){
+    let call=TrainingEngine.start(client,'practice',0);
+    while(TrainingEngine.options(call).criterion!=='C5'){
+      const stage=TrainingEngine.options(call);call=TrainingEngine.choose(call,stage.answers.find(a=>a.events.includes(stage.criterion)));
+    }
+    const c5=TrainingEngine.options(call).answers.find(a=>a.events.includes('C5'));
+    for(const [reply,kind,person] of cases){
+      assert.equal(TrainingEngine.trainingCompany(reply).kind,kind);
+      const stage=TrainingEngine.options(TrainingEngine.choose(call,{...c5,reply}));
+      const best=stage.answers.find(a=>a.events.includes('C6'));
+      assert.equal(Boolean(best.companionContext),Boolean(person));
+      if(person)assert.ok(best.text.endsWith(person+'?'));
+      else assert.doesNotMatch(best.text,/с другом|с коллегой|с супруг/u);
+    }
+  }
+});
+
+test('D-01: C8 keeps comparable lengths and varies the rank of the scoring answer', () => {
+  const ranks = new Set();
+  let checked = 0;
+  for (const client of clients) {
+    for (const opening of client.starts.keys()) {
+      let call = TrainingEngine.start(client, 'practice', opening);
+      let stage = TrainingEngine.options(call);
+      while (stage.criterion !== 'C7') {
+        call = TrainingEngine.choose(call, stage.answers.find(a => a.events.includes(stage.criterion)));
+        stage = TrainingEngine.options(call);
+      }
+      for (const price of stage.answers) {
+        const payment = TrainingEngine.options(TrainingEngine.choose(call, price));
+        assert.equal(payment.criterion, 'C8');
+        const lengths = payment.answers.map(a => [...a.text].length);
+        assert.equal(lengths.length, 4);
+        assert.ok(Math.max(...lengths) / Math.min(...lengths) <= 1.5);
+        const standard = payment.answers.find(a => a.events.includes('C8'));
+        const length = [...standard.text].length;
+        assert.equal(lengths.filter(n => n === length).length, 1);
+        ranks.add(lengths.filter(n => n < length).length + 1);
+        checked++;
+      }
+    }
+  }
+  assert.equal(checked, 64);
+  assert.deepEqual(ranks, new Set([1, 2, 3, 4]));
+});
+
+test('C6 сохраняет отрицание, уточнение спутника и частоту занятий из C5', () => {
+  const cases = [
+    ['С другом заниматься не планирую', 'unknown', null],
+    ['Буду ходить один, не с другом', 'solo', null],
+    ['Обычно одна, иногда прихожу с супругом', 'together', 'если иногда заниматься с супругом?'],
+    ['Не с другом, а с супругой', 'together', 'в том числе с супругой?'],
+    ['Не с другом, а возможно, с супругой', 'possible', 'если придёте с супругой?'],
+    ['Буду заниматься с другом', 'together', 'в том числе с другом?'],
+    ['Друг придёт только посмотреть клуб', 'visit', null]
+  ];
+  for (const client of clients) {
+    let call = TrainingEngine.start(client, 'practice', 0);
+    while (TrainingEngine.options(call).criterion !== 'C5') {
+      const {criterion, answers} = TrainingEngine.options(call);
+      call = TrainingEngine.choose(call, answers.find(a => a.events.includes(criterion)));
+    }
+    const c5 = TrainingEngine.options(call).answers.find(a => a.events.includes('C5'));
+    for (const [reply, kind, ending] of cases) {
+      assert.equal(TrainingEngine.trainingCompany(reply).kind, kind, reply);
+      const next = TrainingEngine.choose(call, {...c5, reply});
+      const standard = TrainingEngine.options(next).answers.find(a => a.events.includes('C6'));
+      assert.equal(Boolean(standard.companionContext), Boolean(ending), reply);
+      if (ending) assert.ok(standard.text.endsWith(ending), standard.text);
+      if (!ending || ending.includes('супруг')) assert.doesNotMatch(standard.text, /с другом|с коллегой/u);
+      if (!ending) assert.doesNotMatch(standard.text, /с супруг/u);
+      assert.deepEqual([standard.events, standard.delta, standard.rough], [['C6'], 3, false]);
+    }
+  }
+  assert.match(clients.find(c => c.id === 'analyst').starts[3].dossier[2], /Хотел бы совместить занятия по времени/u);
 });

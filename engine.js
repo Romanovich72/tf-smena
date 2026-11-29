@@ -22,6 +22,25 @@ window.TrainingEngine = (() => {
     return {mode,clientId:client.id,clientName:client.name,image:client.image,context,trust:50,roughRun:0,revealedClues:0,revealedClueIds:[],earlyPriceLeak:false,step:0,answers:[],lastOutcome:null,lastFailedCriterion:null,failedCriteria:[],lastClientReply:'',nameKnown:mentionsGuest(client.id,context.prompt),done:false,outcome:null};
   }
   function clueIdsFor(session){return new Set([...(session.revealedClueIds||[]),...session.answers.flatMap(answer=>answer.events||[]).filter(id=>['C3','C4','C5'].includes(id))])}
+  // Only interpret the vocabulary used in the scripted C5 conversation.
+  function trainingCompany(reply=''){
+    const clause=reply.toLowerCase().split(/,\s*а (?:вместо этого )?/u).at(-1);
+    const people=[
+      [/супругой|супруга(?=[., ]|$)/u,'с супругой'],
+      [/супругом/u,'с супругом'], [/коллег[аоу]/u,'с коллегой'],
+      [/подруг[аоу]/u,'с подругой'], [/друг(?:ом|а|у)?(?=[., ]|$)/u,'с другом']
+    ];
+    const person=people.find(([pattern])=>pattern.test(clause))?.[1];
+    if(person && /только (?:на (?:первый )?визит|посмотреть|сопровожд)/u.test(clause))return {kind:'visit'};
+    // A rejected companion alone does not imply that the guest trains solo.
+    if(/(?:^| )од(?:ин|на),?\s+не с /u.test(clause))return {kind:'solo'};
+    if(/не планирую|не буду|не с другом|не знаю|ещё не (?:решил|сказал|уточнил)|пока не говорила/u.test(clause))return {kind:'unknown'};
+    if(person && /возможно|может присоединиться/u.test(clause))return {kind:'possible',person};
+    if(person && /не определил/u.test(clause))return {kind:'unknown'};
+    if(person && /с (?:другом|супругой|супругом|коллегой|подругой)|присоединяется|приходит/u.test(clause))return {kind:'together',person,occasional:/иногда/u.test(clause)};
+    if(/(?:^| )од(?:ин|на)(?=[., ]|$)/u.test(clause))return {kind:'solo'};
+    return {kind:'undisclosed'};
+  }
   function options(session){
     const step=session.context.steps?.[session.step];
     if(!step)return null;
@@ -31,9 +50,12 @@ window.TrainingEngine = (() => {
     const need=clues.has('C3')
       ? (clues.has('C4')?'both':'experience')
       : (clues.has('C4')?'motive':'blind');
-    const company=clues.has('C5')?presentation?.company:undefined;
+    const spokenC5=session.answers.find(answer=>answer.events.includes('C5'));
+    const scriptedC5=session.context.steps.find(step=>step[0]==='C5')?.[2].find(answer=>answer.events.includes('C5'));
+    const company=spokenC5 && spokenC5.reply===scriptedC5?.reply ? presentation?.company : undefined;
     const fullPresentation=need==='both'?(presentation?.fullC6??company):undefined;
-    const companyDisclosed=/(^|[^а-яё])(?:супруг(?:а|у|ом|е|ой)?|муж(?:а|у|ем)?|жен(?:а|у|ой|е)?|коллег(?:а|у|ой|и|ами)?|друг(?:а|у|ом|е|ьями)?|подруг(?:а|у|ой|и|ами)?|с семь(?:ёй|е|ёй))(?=$|[^а-яё])/i.test(session.lastClientReply||'');
+    const companyFact=criterion==='C6'?trainingCompany(session.lastClientReply):{};
+    const companyDisclosed=Boolean(companyFact.person);
     let prompt=stepPrompt,answers=stepAnswers;
     if(criterion==='C2' && !/(?:сколько(?: у вас)? стоит|стоимост[ьи]|по цене|цена|цену|почём)/iu.test(session.lastClientReply)){
       const neutral=session.context.neutralC2??window.TRAINING_DATA.neutralC2;
@@ -95,13 +117,16 @@ window.TrainingEngine = (() => {
     }
     const recoveringC5=session.lastOutcome&&session.lastFailedCriterion==='C5'&&criterion==='C6';
     if(criterion==='C6'&&!presentation?.company&&companyDisclosed&&!recoveringC5){
-      const companyTail=window.TRAINING_DATA.c6CompanionTail?.[session.clientId];
+      const lead=companyFact.kind==='possible' ? ', если придёте ' : companyFact.occasional ? ', если иногда заниматься ' : ', в том числе ';
+      const companyTail=lead+companyFact.person;
       if(companyTail){
         const standardIndex=answers.findIndex(answer=>answer.events?.includes('C6'));
         const target=standardIndex<0?0:standardIndex;
         answers=answers.map((answer,index)=>index===target?{
           ...answer,
-          text:answer.text.replace(/\?$/u, companyTail+'?'),
+          text:companyFact.occasional && need==='both'
+            ? answer.text.replace(/[^.!?]+\?$/u,' Так удобно'+companyTail+'?')
+            : answer.text.replace(/\?$/u, companyTail+'?'),
           companionContext:true
         }:answer);
       }
@@ -121,7 +146,7 @@ window.TrainingEngine = (() => {
       let recovery=window.TRAINING_DATA.recoveryCopy?.[session.clientId]?.[session.lastFailedCriterion];
       if(session.lastFailedCriterion==='C5'&&criterion==='C6'){
         const reply=session.lastClientReply||'';
-        const kind=companyDisclosed?'companion':/(знакомств|первого визит|встреч)/i.test(reply)?'visit':/(распис|график|слот|врем[яеи])/i.test(reply)?'schedule':/(карт|формат|тариф|стоим|цен|семейн)/i.test(reply)?'card':'other';
+        const kind=companyFact.kind==='visit'?'visit':/(знакомств|первого визит|встреч)/i.test(reply)?'visit':/(распис|график|слот|врем[яеи])/i.test(reply)?'schedule':/(карт|формат|тариф|стоим|цен|семейн)/i.test(reply)?'card':'other';
         recovery=window.TRAINING_DATA.c5RecoveryCopy?.[session.clientId]?.[kind]||recovery;
       }
       if(session.lastFailedCriterion==='C7'&&criterion==='C8'){
@@ -143,7 +168,7 @@ window.TrainingEngine = (() => {
         const reply=session.lastClientReply||'';
         if(/дорог|маршрут|сколько обычно занимает|время в пути|какой вечерний слот/i.test(reply))recovery=window.TRAINING_DATA.c6ReplyRecovery?.route?.[session.clientId]||recovery;
         else if(/сервис|сопровожд|встреч|очеред|по шагам|первые упражнения|тренер/i.test(reply))recovery=window.TRAINING_DATA.c6ReplyRecovery?.service?.[session.clientId]||recovery;
-        else if(/не одному|не одна|вместе|друг|подруг|супруг|коллег|близк/i.test(reply))recovery=window.TRAINING_DATA.c6ReplyRecovery?.companion?.[session.clientId]||recovery;
+        else if(trainingCompany(reply).person)recovery=window.TRAINING_DATA.c6ReplyRecovery?.companion?.[session.clientId]||recovery;
         else {
           const recoverySet=clues.has('C4')?window.TRAINING_DATA.c6NeedRecovery:clues.has('C3')?window.TRAINING_DATA.c6ExperienceRecovery:window.TRAINING_DATA.c6GenericRecovery;
           recovery=presentation?.afterC6?.[need]??(recoverySet?.[session.clientId]||recovery);
@@ -166,8 +191,8 @@ window.TrainingEngine = (() => {
       if(!reopensExperience){
         answers=answers.map(answer=>({
           ...answer,
-          text:recovery && criterion==='C6' && answer.events.includes('C6') && (companyDisclosed || need==='both')
-            ? companyDisclosed ? answer.text.replace(/\?$/u, recovery+'?') : answer.text.replace('. ', '. '+recovery)
+          text:recovery && criterion==='C6' && answer.events.includes('C6') && need==='both'
+            ? answer.text.replace('. ', '. '+recovery)
             : recovery && !['C2','C3'].includes(criterion) && (answer.events.includes(criterion)||!['C4','C5','C6'].includes(criterion))
               ? joinRecovery(recovery,answer.text)
               : answer.text,
@@ -226,5 +251,5 @@ window.TrainingEngine = (() => {
     }
     return {scores,total,earlyPriceLeak:Boolean(s.earlyPriceLeak),passed,outcome};
   }
-  return {start,options,choose,timeout,score,result,mix};
+  return {trainingCompany,start,options,choose,timeout,score,result,mix};
 })();
