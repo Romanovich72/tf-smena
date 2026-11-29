@@ -1753,5 +1753,38 @@ window.TRAINING_DATA = (() => {
     });
   }
 
+  // C6 trust effects follow the actual distractor, not its button slot.
+  const c6Trust = {
+    incomplete:{delta:-2,rough:false},
+    assumption:{delta:-4,rough:false},
+    evasion:{delta:-8,rough:false},
+    offTarget:{delta:-8,rough:false},
+    contradictsNeed:{delta:-12,rough:false},
+    pressure:{delta:-18,rough:true}
+  };
+  // Each row describes the three distractors in authored order (before shuffle).
+  const c6PenaltyRows = [
+    [analyst.starts.slice(0,2), ['incomplete','assumption','evasion']],
+    [[strength], ['evasion','assumption','incomplete']],
+    [[family], ['evasion','assumption','evasion'], ['offTarget','incomplete','evasion'], true],
+    [driver.starts.slice(0,2), ['evasion','assumption','incomplete']],
+    [[lunch,evening], ['assumption','incomplete','evasion'], ['offTarget','incomplete','evasion']],
+    [woman.starts.slice(0,2), ['evasion','assumption','incomplete']],
+    [[group], ['assumption','incomplete','evasion'], ['contradictsNeed','incomplete','evasion']],
+    [[personal], ['assumption','incomplete','evasion'], ['offTarget','incomplete','evasion']],
+    [novice.starts.slice(0,2), ['offTarget','assumption','evasion']],
+    [[weight], ['incomplete','incomplete','evasion'], ['contradictsNeed','incomplete','evasion']],
+    [[mass], ['incomplete','incomplete','evasion'], ['pressure','incomplete','evasion']]
+  ];
+  for(const [openings, partial, full=partial, needsCompany=false] of c6PenaltyRows){
+    for(const opening of openings){
+      opening.c6Trust={
+        partial:partial.map(kind=>c6Trust[kind]),
+        full:full.map(kind=>c6Trust[kind]),
+        needsCompany
+      };
+    }
+  }
+
   return {quotesAnnualPrice,checklist,clients,neutralC2,valueDialogue,c4Context,c7Context,c9Closed,blindC6,recoveryCopy,c6GenericRecovery,c6ExperienceRecovery,c6NeedRecovery,c6ReplyRecovery,c6CompanionTail,c5RecoveryCopy,paymentOptions,paymentRecovery,paymentExample,c4AcknowledgedNeedRecovery,knownC6Choices,knownC6Replies,c4PauseBridge,c4ExperienceRecoveryLead,c4ExperienceRecoveryChoices,c9TimeRecovery,c9LogisticsRecovery,morningSprint:['driver','analyst','woman','novice'],drillRoster:['driver','analyst','woman','novice'],stopPhrases,findStopPhrase,sessionStart:'06-call-center.jpg',visit:'03-lobby.jpg',manager:'05-manager-hall.jpg'};
 })();

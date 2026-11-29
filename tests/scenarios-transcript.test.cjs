@@ -507,7 +507,7 @@ test('all openings adapt all four next-step choices after every soft and hard an
           }
           if (!/(бассейн|плав|водн)/i.test(spoken))
             assert.ok(next.answers.every(answer => !/(бассейн|взросл.{0,10}чаш|морск.{0,10}вод|плав(?!н))/i.test(answer.text)
-              || (context.presentation?.fullC6 && nextCriterion==='C6' && answer.rough && /вместо силовых тренировок/iu.test(answer.text))),
+              || (client.id==='driver' && contextIndex===2 && nextCriterion==='C6' && answer.id==='driver-C6-1' && !answer.events.length && /вместо силовых тренировок/iu.test(answer.text))),
               `${client.id}/${failedCriterion}: next choices do not invent a water/pool interest`);
           if (!/спин/i.test(spoken))
             assert.ok(next.answers.every(answer => !/спин/i.test(answer.text)),
@@ -1115,9 +1115,9 @@ test('Семейный Алексей выпадает случайно, а во
       if (criterion==='C6' && missed.length===0) {
         for (const [pattern, events, trust, rough] of [
           [/отрабатывать технику/u, ['C6'], 3, false],
-          [/выбрать аквакомплекс/u, [], -18, true],
-          [/оснащение зала и детские программы/u, [], 0, false],
-          [/Могу отправить расписание/u, [], -2, false]
+          [/выбрать аквакомплекс/u, [], -8, false],
+          [/оснащение зала и детские программы/u, [], -2, false],
+          [/Могу отправить расписание/u, [], -8, false]
         ]) {
           const answer=answers.find(a=>pattern.test(a.text));
           assert.ok(answer);
@@ -1220,9 +1220,9 @@ test('Обеденная ветка Максима учитывает восем
         if(!missed.includes('C3')&&!missed.includes('C4')){
           for(const [pattern,events,delta,rough] of [
             [/добавить короткое кардио/u,['C6'],3,false],
-            [/вместо силовых тренировок/u,[],-18,true],
-            [/какие упражнения можно делать на этом оборудовании/u,[],0,false],
-            [/отправить фотографии оборудования/u,[],-2,false]
+            [/вместо силовых тренировок/u,[],-8,false],
+            [/какие упражнения можно делать на этом оборудовании/u,[],-2,false],
+            [/отправить фотографии оборудования/u,[],-8,false]
           ]){
             const option=answers.find(a=>pattern.test(a.text));
             assert.ok(option);
@@ -1319,9 +1319,9 @@ test('Вечернее восстановление Максима учитыв�
         if(!missed.includes('C3')&&!missed.includes('C4')){
           for(const [pattern,events,delta,rough] of [
             [/спокойно погреться/u,['C6'],3,false],
-            [/вместо вечернего плавания/u,[],-18,true],
-            [/расположены зоны/u,[],0,false],
-            [/отправить фотографии бассейна/u,[],-2,false]
+            [/вместо вечернего плавания/u,[],-8,false],
+            [/расположены зоны/u,[],-2,false],
+            [/отправить фотографии бассейна/u,[],-8,false]
           ]){
             const option=answers.find(a=>pattern.test(a.text));
             assert.ok(option);
@@ -1421,9 +1421,9 @@ test('Групповые занятия Елены учитывают раскр
           if(mask===0) assert.ok(best.text.length<Math.max(...answers.map(a=>a.text.length)));
           for(const [pattern,events,delta,rough] of [
             [/сверим наличие/u,['C6'],3,false],
-            [/силовые групповые занятия и интенсивные интервалы/u,[],-18,true],
-            [/как устроены разные направления/u,[],0,false],
-            [/самостоятельно сравнили программы/u,[],-2,false]
+            [/силовые групповые занятия и интенсивные интервалы/u,[],-12,false],
+            [/как устроены разные направления/u,[],-2,false],
+            [/самостоятельно сравнили программы/u,[],-8,false]
           ]){
             const option=answers.find(a=>pattern.test(a.text));
             assert.ok(option);
@@ -1529,9 +1529,9 @@ test('Персональный тренинг Елены разделяет ви
           if(mask===0) assert.ok(best.text.length<Math.max(...answers.map(a=>a.text.length)));
           for(const [pattern,events,delta,rough] of [
             [/Life Fitness и Hammer Strength позволят тренеру варьировать нагрузку\. На вводной тренировке обсудите цели и способы отслеживания прогресса/u,['C6'],3,false],
-            [/перейти на самостоятельные занятия/u,[],-18,true],
-            [/отдельно описать каждый формат/u,[],0,false],
-            [/могу отправить фотографии зала и информацию о специалистах/u,[],-2,false]
+            [/перейти на самостоятельные занятия/u,[],-8,false],
+            [/отдельно описать каждый формат/u,[],-2,false],
+            [/могу отправить фотографии зала и информацию о специалистах/u,[],-8,false]
           ]){
             const option=answers.find(a=>pattern.test(a.text));
             assert.ok(option);
@@ -1649,9 +1649,9 @@ test('Снижение веса у Ильи учитывает нейтраль�
           if(mask===0) assert.ok(best.text.length<Math.max(...answers.map(a=>a.text.length)));
           for(const [pattern,events,delta,rough] of [
             [/кардиозоне на дорожках и эллипсах/u,['C6'],3,false],
-            [/интенсивные групповые занятия/u,[],-18,true],
-            [/обзора оборудования|удобнее начать обзор/u,[],0,false],
-            [/фото тренажёрного зала/u,[],-2,false]
+            [/интенсивные групповые занятия/u,[],-12,false],
+            [/обзора оборудования|удобнее начать обзор/u,[],-2,false],
+            [/фото тренажёрного зала/u,[],-8,false]
           ]){
             const option=answers.find(a=>pattern.test(a.text));
             assert.ok(option);
@@ -1752,7 +1752,7 @@ test('Илья обсуждает силовые занятия и отвеча�
         if(fullyKnown){
           const lengths=answers.map(a=>a.text.length);
           assert.ok(Math.max(...lengths)/Math.min(...lengths)<=1.5);
-          const errors=[[/только персональные занятия/u,-18,true],[/свободные веса/u,0,false],[/отправить фото/u,-2,false]];
+          const errors=[[/только персональные занятия/u,-18,true],[/свободные веса/u,-2,false],[/отправить фото/u,-8,false]];
           for(const [pattern,delta,rough] of errors){
             const option=answers.find(a=>pattern.test(a.text));
             assert.deepEqual([option.events,option.delta,option.rough],[[],delta,rough]);
@@ -2114,4 +2114,43 @@ test('C6 сохраняет отрицание, уточнение спутни�
     }
   }
   assert.match(clients.find(c => c.id === 'analyst').starts[3].dossier[2], /Хотел бы совместить занятия по времени/u);
+});
+
+test('D-02: штрафы C6 соответствуют реплике во всех состояниях C3–C5', () => {
+  const expected = {
+    analyst: [[-2,-4,-8],[-2,-4,-8],[-8,-4,-2],[-8,-2,-8]],
+    driver: [[-8,-4,-2],[-8,-4,-2],[-8,-2,-8],[-8,-2,-8]],
+    woman: [[-8,-4,-2],[-8,-4,-2],[-12,-2,-8],[-8,-2,-8]],
+    novice: [[-8,-4,-8],[-8,-4,-8],[-12,-2,-8],[-18,-2,-8]]
+  };
+  const partial = {analyst:{3:[-8,-4,-8]},driver:{2:[-4,-2,-8],3:[-4,-2,-8]},
+    woman:{2:[-4,-2,-8],3:[-4,-2,-8]},novice:{2:[-2,-2,-8],3:[-2,-2,-8]}};
+  const blind = {general:0,list:-2,price:-12,message:-8};
+  let checked = 0;
+  for (const client of clients) for (const opening of client.starts.keys()) for(let mask=0;mask<8;mask++){
+    let call = TrainingEngine.start(client,'practice',opening);
+    let stage = TrainingEngine.options(call);
+    while(stage.criterion!=='C6'){
+      const bit = ['C3','C4','C5'].indexOf(stage.criterion);
+      const choice = bit>=0 && (mask & (1<<bit)) ? stage.answers.find(a=>a.id.endsWith('-2'))
+        : stage.answers.find(a=>a.events.includes(stage.criterion));
+      call = TrainingEngine.choose(call,choice);
+      stage = TrainingEngine.options(call);
+    }
+    const usePartial = (mask & 3) || (client.id==='analyst' && opening===3 && (mask & 4));
+    const misses = usePartial ? partial[client.id][opening] ?? expected[client.id][opening] : expected[client.id][opening];
+    for(const answer of stage.answers){
+      const key=answer.id.split('-').at(-1);
+      const correct=key==='0';
+      const delta=correct ? 3 : blind[key] ?? misses[Number(key)-1];
+      const rough=key==='price' || delta===-18;
+      assert.deepEqual([answer.events,answer.delta,answer.rough],[correct?['C6']:[],delta,rough],answer.text);
+      const next=TrainingEngine.choose({...call,roughRun:1,trust:60},answer);
+      assert.equal(next.trust,60+delta-(key==='price'?8:0));
+      assert.equal(next.done,rough);
+      assert.equal(next.earlyPriceLeak,key==='price');
+      checked++;
+    }
+  }
+  assert.equal(checked,512);
 });
