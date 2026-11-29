@@ -136,6 +136,12 @@ window.TrainingEngine = (() => {
     if(criterion==='C8'){
       answers=window.TRAINING_DATA.paymentOptions(session.context,session.lastClientReply,stepAnswers,clues.has('C3'));
     }
+    if(criterion==='C10' && session.lastOutcome==='standard' && session.context.lateObjection){
+      answers=answers.map((answer,index)=>{
+        const [text,reply]=session.context.lateObjection.close[index];
+        return {...answer,text,reply};
+      });
+    }
     const paymentLead=criterion==='C10' && window.TRAINING_DATA.paymentRecovery.get(session.lastClientReply);
     if(paymentLead && session.lastOutcome==='standard'){
       answers=answers.map(answer=>({...answer,text:joinRecovery(paymentLead,answer.text)}));

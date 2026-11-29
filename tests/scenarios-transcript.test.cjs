@@ -2154,3 +2154,74 @@ test('D-02: штрафы C6 соответствуют реплике во вс�
   }
   assert.equal(checked,512);
 });
+
+test('R-01: четыре нейтральных сценария меняют C10 после прозрачного ответа на C8', () => {
+  const themes = {
+    analyst:[/обычный час моих тренировок/u, /сами оцените то, что мы обсуждали/u, /по фотографиям обычный вечер не оценить/iu],
+    driver:[/застряну по дороге/u, /если задержитесь, напишите мне/iu, /время пока так и не согласовали/u],
+    woman:[/без рекламных сообщений/u, /без рассылки.*пришлю визитку в WhatsApp/iu, /просила только визитку/u],
+    novice:[/обязательно брать спортивную одежду/u, /в обычной одежде и просто посмотреть клуб/u, /спрашивал только про знакомство/u]
+  };
+  const ranks = new Set();
+  let checked = 0;
+  let endedAtC8 = 0;
+  for (const client of clients) for (const opening of [0,1]) for (let mask=0; mask<8; mask++) {
+    const [question, response, refusal] = themes[client.id];
+    let call=TrainingEngine.start(client,'practice',opening);
+    while (TrainingEngine.options(call).criterion!=='C7') {
+      const {criterion,answers}=TrainingEngine.options(call);
+      const bit=['C3','C4','C5'].indexOf(criterion);
+      const option=bit>=0 && (mask & (1<<bit)) ? answers.find(a=>a.id.endsWith('-2'))
+        : answers.find(a=>a.events.includes(criterion)) ?? answers.find(a=>a.id.endsWith('-C6-list'));
+      call=TrainingEngine.choose(call,option);
+    }
+    for (const price of TrainingEngine.options(call).answers) {
+      const c8=TrainingEngine.choose(call,price);
+      for (const payment of TrainingEngine.options(c8).answers) {
+        const next=TrainingEngine.choose(c8,payment);
+        if (next.done) {
+          assert.equal(next.outcome,'hangup');
+          endedAtC8++;
+          continue;
+        }
+        const correct=payment.events.includes('C8');
+        const {criterion,answers}=TrainingEngine.options(next);
+        assert.equal(criterion,'C10');
+        const standard=answers.find(a=>a.events.includes('C10'));
+        if (opening===1 && correct) {
+          assert.match(next.lastClientReply,question);
+          assert.match(standard.text,response);
+          assert.match(answers.find(a=>a.rough).reply,refusal);
+          const lengths=answers.map(a=>a.text.length);
+          assert.equal(new Set(answers.map(a=>a.text)).size,4);
+          assert.equal(new Set(answers.map(a=>a.reply)).size,4);
+          assert.ok(Math.max(...lengths)/Math.min(...lengths)<=1.5);
+          assert.ok(answers.every(a=>/^([^?]+)\?$/u.test(a.text)));
+          assert.equal(TrainingEngine.choose(next,standard).answers.at(-1).visitAgreement,'confirmed');
+          for (const miss of answers.filter(a=>a!==standard)) {
+            const result=TrainingEngine.choose(next,miss);
+            assert.equal(result.answers.at(-1).visitAgreement,undefined);
+            assert.equal(TrainingEngine.score(result).C10,0);
+          }
+          if (client.id==='woman') assert.match(standard.reply,/визитку можно отправить в WhatsApp на этот номер.*одного сообщения достаточно/iu);
+          if (mask===0 && price.events.includes('C7')) ranks.add(lengths.filter(n=>n<standard.text.length).length+1);
+        } else {
+          assert.doesNotMatch(next.lastClientReply,question);
+          assert.doesNotMatch(standard.text,response);
+          if (!correct) {
+            const repair=TRAINING_DATA.paymentRecovery.get(next.lastClientReply);
+            assert.ok(repair);
+            assert.ok(standard.text.startsWith(repair));
+            assert.equal(standard.recoveryFrom,'C8');
+          }
+        }
+        if (correct && /устраивает|готов|подходит/i.test(next.lastClientReply) && payment.text.includes('одним платежом или сам срок'))
+          assert.match(standard.text,/банковскую рассрочку/u);
+        checked++;
+      }
+    }
+  }
+  assert.equal(checked,960);
+  assert.equal(endedAtC8,64);
+  assert.ok(ranks.size>=3);
+});
