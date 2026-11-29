@@ -779,7 +779,7 @@ test('C2 получает согласие, а C6 показывает два н
         const features = {
           analyst: [/бассейн 25 метров/, /термальная зона/i],
           driver: [/парковка/i, /дублирующ.*тренажёр/i],
-          woman: [/взрослая чаша/i, /личный менеджер/, /СПА/],
+          woman: [/взрослая чаша/i, /покажу.*когда идут детские занятия/iu, /СПА/],
           novice: [/инструктаж/, /кардио-зон/]
         };
         for (const feature of features[client.id]) assert.match(offer.text, feature);
@@ -1417,7 +1417,7 @@ test('Групповые занятия Елены учитывают раскр
         assert.equal(Boolean(best),!missed.includes('C3')||!missed.includes('C4'));
         if(best) assert.match(best.text,/Pilates.*расписан|Pilates.*сверим наличие/iu);
         if(!missed.includes('C3')&&!missed.includes('C4')){
-          assert.match(best.text,/Pilates — для контроля движений.*Body Balance — для гибкости и баланса/u);
+          assert.match(best.text,/Pilates.*точности движений.*Body Balance.*равновесием/u);
           if(mask===0) assert.ok(best.text.length<Math.max(...answers.map(a=>a.text.length)));
           for(const [pattern,events,delta,rough] of [
             [/сверим наличие/u,['C6'],3,false],
@@ -1447,12 +1447,12 @@ test('Групповые занятия Елены учитывают раскр
             const recovery=TrainingEngine.options(TrainingEngine.choose(call,answer));
             assert.equal(recovery.criterion,'C7');
             assert.ok(recovery.answers.every(a=>a.recoveryFrom==='C9'&&!/пришлю маршрут/u.test(a.text)));
-            assert.match(recovery.answers.find(a=>a.events.includes('C7')).text,/Да, групповые занятия входят в карты/u);
+            assert.match(recovery.answers.find(a=>a.events.includes('C7')).text,/Групповые занятия предусмотрены картами/u);
           }
         }
       }
       if(criterion==='C7'){
-        assert.match(best.text,/^Да, групповые занятия входят в карты\. Доступные классы зависят от формата\..+При карте на 12 месяцев — в среднем от 4 000 ₽ в месяц.+оплате годовой карты\?$/u);
+        assert.match(best.text,/^Групповые занятия предусмотрены картами\. По вашей карте сверим доступные классы\..+При карте на 12 месяцев — в среднем от 4 000 ₽ в месяц.+оплате годовой карты\?$/u);
         assert.match(best.reply,/не хочу покупать карту на год.*без годовой карты\?/u);
       }
       if(criterion==='C10'){
@@ -1528,7 +1528,7 @@ test('Персональный тренинг Елены разделяет ви
         if(!missed.includes('C3')&&!missed.includes('C4')){
           if(mask===0) assert.ok(best.text.length<Math.max(...answers.map(a=>a.text.length)));
           for(const [pattern,events,delta,rough] of [
-            [/Life Fitness и Hammer Strength позволят тренеру варьировать нагрузку\. На вводной тренировке обсудите цели и способы отслеживания прогресса/u,['C6'],3,false],
+            [/Life Fitness и Hammer Strength тренер покажет, как менять нагрузку\. На вводной тренировке обсудите цели и способы отслеживания прогресса/u,['C6'],3,false],
             [/перейти на самостоятельные занятия/u,[],-8,false],
             [/отдельно описать каждый формат/u,[],-2,false],
             [/могу отправить фотографии зала и информацию о специалистах/u,[],-8,false]
@@ -2261,4 +2261,31 @@ test('R-02/R-03: открытые вопросы и естественное в�
       if (client.id==='driver' && opening<2) assert.ok((invite.text.match(/маршрут/giu)||[]).length<=1);
     }
   }
+});
+
+test('R-04: польза визита и проверка условий клуба на C6 и C9', () => {
+  const guarantees = /контроль загрузки даёт больше места|поможет с вопросами без очереди|парковка прямо у входа|подберём посильную нагрузку|гарантируем результат/iu;
+  let scenarios = 0;
+  for (const client of clients) {
+    for (const opening of client.starts.keys()) {
+      let call = TrainingEngine.start(client, 'practice', opening);
+      while (!call.done) {
+        const {criterion, answers} = TrainingEngine.options(call);
+        const best = answers.find(a => a.events.includes(criterion));
+        if (criterion === 'C6' || criterion === 'C9') {
+          assert.doesNotMatch(best.text, guarantees);
+        }
+        if (criterion === 'C6' && client.id === 'analyst' && opening === 3) {
+          assert.match(best.text, /нагрузку подскажет тренер.*для сына проверю группу.*сверим часы/iu);
+        }
+        if (criterion === 'C9' && client.id === 'woman' && opening < 2) {
+          assert.match(best.text, /10 минут.*загрузку дорожек.*в ваш час/iu);
+        }
+        call = TrainingEngine.choose(call, best);
+      }
+      assert.equal(TrainingEngine.result(call).total, 20);
+      scenarios++;
+    }
+  }
+  assert.equal(scenarios, 16);
 });
