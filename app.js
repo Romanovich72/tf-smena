@@ -180,6 +180,39 @@
     }).join('');
     return note+`<details class="miss-review"><summary>${isFullShift?`${esc(record.clientName)} · `:''}${missed.length} критериев без баллов — раскрыть разбор</summary>${cards}${[f.price,f.skipped].filter(Boolean).map(line=>`<p>${esc(line)}</p>`).join('')}</details>`;
   }
+  function transcript(record,isFullShift=false){
+    const stageFrom=id=>typeof id==='string'?id.match(/(?:^|-)(C(?:10|[1-9]))(?:-|$)/)?.[1]:undefined;
+    const answers=Array.isArray(record.answers)?record.answers.filter(answer=>answer&&(answer.text||answer.reply)):[];
+    const timeouts=Array.isArray(record.timeouts)?record.timeouts.filter(Boolean):[];
+    const timeoutByStage=new Map();
+    for(const event of timeouts){
+      const stage=event.criterion||'Этап неизвестен';
+      if(!timeoutByStage.has(stage))timeoutByStage.set(stage,[]);
+      timeoutByStage.get(stage).push(event);
+    }
+    const timeoutLine=(stage,event)=>{
+      const change=Number.isFinite(event.trustBefore)&&Number.isFinite(event.trustAfter)
+        ? ` · Доверие: ${event.trustBefore} → ${event.trustAfter}`:'';
+      return `<p class="transcript-timeout"><b>${esc(stage)} · Тайм-аут</b>${change}</p>`;
+    };
+    const turns=answers.map(answer=>{
+      const stage=answer.criterion||stageFrom(answer.id)||'Этап неизвестен';
+      const elapsed=(timeoutByStage.get(stage)||[]).map(event=>timeoutLine(stage,event)).join('');
+      timeoutByStage.delete(stage);
+      const standard=answer.events?.includes(stage);
+      const status=`<span class="transcript-status ${standard?'standard':'error'}">${standard?'Стандарт':'Ошибка'}</span>`;
+      const price=answer.earlyLeakTriggered?'<span class="transcript-status error">Ценовое нарушение</span>':'';
+      const manager=answer.text?`<p><b>Менеджер:</b> ${esc(personalize(answer.text,record.identity||{}))}</p>`:'';
+      const guest=answer.reply?`<p class="transcript-guest"><b>Клиент:</b> ${esc(answer.reply)}</p>`:'';
+      return `${elapsed}<div class="transcript-turn"><div class="transcript-meta"><b>${esc(stage)}</b>${status}${price}</div>${manager}${guest}</div>`;
+    });
+    const remaining=[...timeoutByStage].flatMap(([stage,events])=>events.map(event=>timeoutLine(stage,event)));
+    const summary=isFullShift?`${esc(record.clientName)} · стенограмма звонка`:'Стенограмма звонка — раскрыть диалог';
+    const opening=record.contextPrompt?`<p class="transcript-opening transcript-guest"><b>Клиент:</b> ${esc(record.contextPrompt)}</p>`:'';
+    const dialogue=opening+turns.join('')+remaining.join('')||'<p class="transcript-opening">Стенограмма недоступна для этой записи</p>';
+    const trust=Number.isFinite(record.trust)?`${record.trust}/100`:'—';
+    return `<details class="transcript"><summary>${summary}</summary>${dialogue}<p class="transcript-final">Итог: ${outcomeLabel(record.outcome)} · Доверие: ${trust}</p></details>`;
+  }
   function replay(record){
     mode='practice';
     const replayClient=D.clients.find(c=>c.id===record.clientId)||client;
@@ -225,7 +258,7 @@
     const record=currentRecord,last=record.result,isFullShift=record.type==='shift'&&shiftCalls.length===shiftRoster.length;
     const res=isFullShift?{total:shiftCalls.reduce((n,c)=>n+c.result.total,0),scores:Object.fromEntries(D.checklist.map(c=>[c.id,Math.round(shiftCalls.reduce((n,x)=>n+x.result.scores[c.id],0)/shiftRoster.length)])),earlyPriceLeak:shiftCalls.some(c=>c.earlyPriceLeak),passed:shiftCalls.every(c=>c.result.passed),outcome:shiftCalls.every(c=>c.result.passed)?'iron':shiftCalls.some(c=>c.outcome==='hangup')?'hangup':'think'}:last;
     const max=isFullShift?callMax*shiftRoster.length:callMax;
-    const detail=isFullShift?`<div class="criteria">${shiftCalls.map(c=>`<div class="criterion ${c.result.passed?'ok':'miss'}"><b>${esc(c.clientName)}</b><span>${outcomeLabel(c.outcome)}</span><strong>${c.result.total}/${callMax}</strong></div>`).join('')}</div>${shiftCalls.map(c=>review(c,true)).join('')}`:`<div class="criteria">${D.checklist.map(c=>`<div class="criterion ${res.scores[c.id]===2?'ok':'miss'}"><b>${c.id}</b><span>${esc(c.title)}</span><strong>${res.scores[c.id]}/2</strong></div>`).join('')}</div>${review(record)}`;
+    const detail=isFullShift?`<div class="criteria">${shiftCalls.map(c=>`<section class="shift-call-detail"><div class="criterion ${c.result.passed?'ok':'miss'}"><b>${esc(c.clientName)}</b><span>${outcomeLabel(c.outcome)}</span><strong>${c.result.total}/${callMax}</strong></div>${review(c,true)}${transcript(c,true)}</section>`).join('')}</div>`:`<div class="criteria">${D.checklist.map(c=>`<div class="criterion ${res.scores[c.id]===2?'ok':'miss'}"><b>${c.id}</b><span>${esc(c.title)}</span><strong>${res.scores[c.id]}/2</strong></div>`).join('')}</div>${review(record)}${transcript(record)}`;
     const reportIdentity=shiftCalls[0]?.identity||{};
     const saveWarning=unsavedCalls===0?'':isFullShift
       ? `Результат смены сформирован. Не удалось сохранить в историю ${unsavedCalls} из ${shiftCalls.length} звонков. Скопируйте отчёт для руководителя.`

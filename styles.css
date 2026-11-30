@@ -396,9 +396,9 @@ h1 em { color: var(--amber); font-style: normal; }
 .criterion strong { color: var(--amber); font: 700 14px var(--font-mono); }
 .criterion.ok strong { color: var(--amber); }
 .criterion.miss strong { color: var(--amber); }
-.miss-review { max-width: 1000px; margin: 14px 0; border: 1.5px solid var(--line); background: var(--panel); box-shadow: var(--shadow); }
+.miss-review, .transcript { max-width: 1000px; margin: 14px 0; border: 1.5px solid var(--line); background: var(--panel); box-shadow: var(--shadow); }
 .miss-review > p { margin: 0; padding: 12px 15px; border-top: 1px solid var(--line); font-size: 12px; }
-.miss-review summary { padding: 12px 15px; color: var(--amber); font: 600 13px var(--font-body); cursor: pointer; }
+.miss-review > summary, .transcript > summary { padding: 12px 15px; color: var(--amber); font: 600 13px var(--font-body); cursor: pointer; }
 .review-card { padding: 12px 15px; border-top: 1px solid var(--line); }
 .review-card h3 { margin: 2px 0 9px; font: 600 15px var(--font-display); }
 .review-card h3 small { color: var(--amber); font: 600 11px var(--font-mono); }
@@ -533,3 +533,19 @@ footer span { padding: 0 4px; color: var(--amber); }
 }
 
 .drill-result h1 { line-height: 1.2; padding-bottom: .3em; }
+
+.transcript { overflow-wrap: anywhere; }
+.shift-call-detail { min-width: 0; }
+.transcript-turn, .transcript-opening, .transcript-timeout, .transcript-final {
+  margin: 0;
+  padding: 12px 15px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.transcript-turn p { margin: 8px 0 0; }
+.transcript-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font: 600 11px var(--font-mono); }
+.transcript-status { padding: 2px 5px; border: 1px solid currentColor; }
+.transcript-status.standard { color: var(--green); }
+.transcript-status.error, .transcript-timeout { color: var(--amber-light); }
+.transcript-guest { color: #D4D9E2; }
+.transcript-final { font-weight: 600; }

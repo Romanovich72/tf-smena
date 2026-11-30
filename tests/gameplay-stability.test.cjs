@@ -1107,3 +1107,73 @@ test('Очистка истории учитывает область и сох�
   assert.equal(storage.has(historyKey),false);
   assert.equal(storage.has(identityKey),true);
 });
+
+const transcriptBlocks=app=>[...app.root.innerHTML.matchAll(/<details class="transcript"([^>]*)>([\s\S]*?)<\/details>/gu)];
+
+test('Эталонная тренировка показывает свёрнутый диалог с персонализацией и итоговым доверием',()=>{
+  const app=loadApp(false,undefined,{practiceOpening:1});
+  app.setIdentity('Марина','Тестовый клуб');app.practice();app.completeCall();
+  const [record]=app.history();
+  assert.equal(record.result.total,20);
+  assert.doesNotMatch(app.root.innerHTML,/class="miss-review"/u);
+  const blocks=transcriptBlocks(app);
+  assert.equal(blocks.length,1);
+  const [,attrs,dialogue]=blocks[0];
+  assert.equal(attrs,'');
+  assert.match(dialogue,/<summary>Стенограмма звонка — раскрыть диалог<\/summary>/u);
+  assert.ok(dialogue.includes(record.contextPrompt));
+  assert.match(dialogue,/Менеджер:<\/b> [^<]*Тестовый клуб[^<]*Марина|Менеджер:<\/b> [^<]*Марина[^<]*Тестовый клуб/u);
+  assert.ok(dialogue.includes(record.answers[0].reply));
+  assert.equal((dialogue.match(/>Стандарт</gu)||[]).length,10);
+  assert.ok(dialogue.includes('Итог: Железная запись · Доверие: '+record.trust+'/100'));
+});
+
+test('Стенограмма размечает ошибку, ценовое нарушение и тайм-аут этапа отдельно от разбора и отчёта',async()=>{
+  const app=loadApp(true,undefined,{practiceOpening:1});
+  app.practice();
+  for(let i=0;i<7;i++)app.choose();
+  assert.equal(app.stage().criterion,'C7');
+  app.tick(33);
+  app.choose(a=>app.data.quotesAnnualPrice(a.text));
+  app.choose();app.choose();
+  const [record]=app.history();
+  assert.ok(record.answers.find(a=>a.criterion==='C7').earlyLeakTriggered);
+  assert.match(app.root.innerHTML,/<\/details><details class="transcript">/u);
+  const [,attrs,dialogue]=transcriptBlocks(app)[0];
+  assert.equal(attrs,'');
+  assert.match(dialogue,/C7 · Тайм-аут[\s\S]*?<b>C7<\/b>[\s\S]*?>Ошибка<[\s\S]*?>Ценовое нарушение</u);
+  await app.click('#copy');
+  assert.match(app.clipboard(),/ранняя утечка цены: да/u);
+  assert.doesNotMatch(app.clipboard(),/Стенограмма|Итог: .*Доверие:/u);
+  assert.ok(!app.clipboard().includes(record.answers[0].reply));
+});
+
+test('Стенограмма сохраняет стартовую реплику при обрыве на C1 до первого ответа',()=>{
+  const app=loadApp(true,undefined,{practiceOpening:1});
+  app.practice();app.tick(33*5);
+  const [record]=app.history();
+  assert.equal(record.outcome,'hangup');
+  assert.equal(record.answers.length,0);
+  const [,attrs,dialogue]=transcriptBlocks(app)[0];
+  assert.equal(attrs,'');
+  assert.ok(dialogue.includes(record.contextPrompt));
+  assert.equal((dialogue.match(/C1 · Тайм-аут/gu)||[]).length,5);
+  assert.doesNotMatch(dialogue,/Менеджер:/u);
+  assert.match(dialogue,/Итог: Слив · клиент бросил трубку · Доверие: 10\/100/u);
+});
+
+test('Полная смена показывает четыре независимые свёрнутые стенограммы под итогами звонков',()=>{
+  const app=loadApp(false);
+  app.setIdentity('Анна','Люблино');app.click('#shift');
+  for(let i=0;i<4;i++)app.completeCall();
+  assert.match(app.root.innerHTML,/80<small> \/ 80/u);
+  const blocks=transcriptBlocks(app);
+  assert.equal(blocks.length,4);
+  const rows=app.history();
+  assert.equal(new Set(rows.map(r=>r.clientName)).size,4);
+  blocks.forEach(([,attrs,dialogue],index)=>{
+    assert.equal(attrs,'');
+    assert.ok(dialogue.startsWith('<summary>'+rows[index].clientName+' · стенограмма звонка</summary>'));
+  });
+  assert.equal((app.root.innerHTML.match(/class="shift-call-detail"/gu)||[]).length,4);
+});
