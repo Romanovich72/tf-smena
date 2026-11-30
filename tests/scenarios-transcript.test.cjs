@@ -2011,9 +2011,9 @@ test('C7 → C8 → C10: годовая карта, барьер платежа,
 });
 
 test('Разделители в запрещённой цене сохраняют границы числа и штраф на каждом этапе',()=>{
-  const yes=['89100','89 100','89.100','89\u00a0100','89\u202f100'];
+  const yes=['89100','89 100','89  100','89.100','89,100','89\u00a0100','89\u202f100'];
   for(const x of yes)assert.ok(TRAINING_DATA.quotesAnnualPrice(x));
-  for(const x of ['89 000','89 101','189100','891000','4 000','189.100','89.1000'])assert.equal(TRAINING_DATA.quotesAnnualPrice(x),false);
+  for(const x of ['89 000','89 101','189100','891000','4 000','189.100','89.1000','189,100','89,1000','189  100','89  101','89   1000'])assert.equal(TRAINING_DATA.quotesAnnualPrice(x),false);
   let call=TrainingEngine.start(clients[0],'practice',0);
   while(!call.done){
     const stage=TrainingEngine.options(call),a=stage.answers.find(x=>x.events.includes(stage.criterion));
@@ -2288,4 +2288,32 @@ test('R-04: польза визита и проверка условий клу�
     }
   }
   assert.equal(scenarios, 16);
+});
+
+test('C3–C6 сохраняют предел 1.5× на всех достижимых показах',()=>{
+  let checked=0;
+  let withoutName=0;
+  let afterError=0;
+  function visit(session,label){
+    if(session.done)return;
+    const {criterion,answers}=TrainingEngine.options(session);
+    if(/^C[3-6]$/.test(criterion)){
+      checked++;
+      if(!session.nameKnown)withoutName++;
+      if(session.lastFailedCriterion)afterError++;
+      const lengths=answers.map(answer=>answer.text.length);
+      assert.equal(lengths.length,4);
+      const shortest=Math.min(...lengths),longest=Math.max(...lengths);
+      assert.ok(shortest>0&&longest*2<=shortest*3,
+        `${label} ${criterion} после ${session.answers.map(answer=>answer.id).join(' → ')}: ${lengths.join(', ')}`);
+    }
+    if(criterion==='C6')return;
+    for(const answer of answers)visit(TrainingEngine.choose(session,answer),label);
+  }
+  for(const client of clients){
+    client.starts.forEach((_,index)=>visit(TrainingEngine.start(client,'practice',index),`${client.id}/${index}`));
+  }
+  assert.equal(checked,16886);
+  assert.ok(withoutName>0);
+  assert.ok(afterError>0);
 });

@@ -1177,3 +1177,15 @@ test('Полная смена показывает четыре независи
   });
   assert.equal((app.root.innerHTML.match(/class="shift-call-detail"/gu)||[]).length,4);
 });
+
+test('Профиль всего браузера открывается с неполной записью и сохраняет историю',()=>{
+  const raw=JSON.stringify([{type:'shift',result:{}},legacyCall]);
+  const storage=new Map([[historyKey,raw]]);
+  const app=loadApp(false,storage);
+  app.click('profile');
+  app.click('scope-all');
+  assert.match(app.root.innerHTML,/<b>2<\/b><span>ВСЕГО ПОПЫТОК/u);
+  assert.match(app.root.innerHTML,/<b>20\/20<\/b><span>СРЕДНИЙ БАЛЛ/u);
+  assert.equal(app.report.profile('shift')[0].total,1);
+  assert.equal(storage.get(historyKey),raw);
+});

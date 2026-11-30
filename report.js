@@ -80,7 +80,7 @@ window.TrainingReport = (() => {
       return true;
     }catch{return false}
   }
-  function profile(type='all',records=read()){const rows=records.filter(r=>type==='all'||r.type===type);return window.TRAINING_DATA.checklist.map(c=>{const n=rows.filter(r=>r.result.scores[c.id]!==undefined);const ok=n.filter(r=>r.result.scores[c.id]===2).length;return {...c,done:ok,total:n.length,rate:n.length?Math.round(ok/n.length*100):0}})}
+  function profile(type='all',records=read()){const rows=records.filter(r=>type==='all'||r.type===type);return window.TRAINING_DATA.checklist.map(c=>{const n=rows.filter(r=>r.result.scores?.[c.id]!==undefined);const ok=n.filter(r=>r.result.scores?.[c.id]===2).length;return {...c,done:ok,total:n.length,rate:n.length?Math.round(ok/n.length*100):0}})}
   function timeoutSummary(record){
     if(!record.timeouts?.length)return '';
     const stages=[...new Set(record.timeouts.map(event=>event.criterion))].join(', ');
