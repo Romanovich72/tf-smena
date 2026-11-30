@@ -1189,3 +1189,44 @@ test('Профиль всего браузера открывается с не�
   assert.equal(app.report.profile('shift')[0].total,1);
   assert.equal(storage.get(historyKey),raw);
 });
+
+test('Профиль исключает этапы после обрыва и учитывает достигнутый этап с тайм-аутом',()=>{
+  const app=loadApp(true,undefined,{practiceOpening:1});
+  app.practice();app.choose();app.tick(33*5);
+  const [interrupted]=app.history();
+  assert.equal(interrupted.outcome,'hangup');
+  assert.equal(interrupted.timeouts.at(-1).criterion,'C2');
+  const raw=app.storage.get(historyKey);
+  const attempts=()=>app.report.profile('practice');
+  const stat=id=>attempts().find(c=>c.id===id);
+  assert.equal(stat('C1').total,1);
+  assert.equal(stat('C2').total,1);
+  assert.equal(stat('C2').done,0);
+  assert.equal(stat('C3').total,0);
+  app.click('#profile');app.click('scope-all');
+  assert.match(app.root.innerHTML,/data-drill="C3"[^]*?<b>—<\/b>/u);
+  assert.equal(app.storage.get(historyKey),raw);
+
+  app.click('home');app.practice();app.completeCall();
+  assert.equal(stat('C2').rate,50);
+  assert.equal(stat('C3').total,1);
+  assert.equal(stat('C3').rate,100);
+});
+
+test('Отчёт полной смены содержит персонализированную реплику по критерию с нулём',async()=>{
+  const app=loadApp(false,undefined,{practiceOpening:1});
+  app.engine.mix=list=>[...list];
+  app.setIdentity('Марина','Люблино');app.click('#shift');
+  const failed=app.stage().answers.find(a=>!a.events.includes('C1')&&a.text.includes('Анастасия'));
+  assert.ok(failed);
+  app.choose(a=>a.id===failed.id);
+  for(let i=1;i<10;i++)app.choose();
+  for(let i=1;i<4;i++)app.completeCall();
+  assert.equal(app.history()[0].result.scores.C1,0);
+  await app.click('#copy');
+  const personalized=failed.text.replaceAll('Анастасия','Марина').replaceAll('Южное Бутово','Люблино');
+  assert.ok(app.clipboard().includes('C1 · Выбранная реплика: '+personalized));
+  assert.equal((app.clipboard().match(/Выбранная реплика:/gu)||[]).length,1);
+  assert.match(app.clipboard(),/ранняя утечка цены: нет/u);
+  assert.match(app.clipboard(),/Автор: Павел Аринин/u);
+});

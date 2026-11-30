@@ -278,7 +278,12 @@
         const timing=TrainingReport.timeoutSummary(call);
         const c1=TrainingReport.c1Feedback(call);
         const f=TrainingReport.feedback(call);
-        return `${call.clientName}: ${call.result.total}/${callMax} · ${outcomeLabel(call.outcome)} · ${call.result.passed?'зачтено':'не зачтено'} · ${status(call)} · Доверие: ${call.trust}/100${c1?` · C1: ${[c1.explanation,c1.advice].filter(Boolean).join(' ')}`:''}${timing?` · ${timing}`:''}${[...f.notes.map(n=>n.id+' · '+n.text),f.price,f.skipped].filter(Boolean).map(line=>'\n'+line).join('')}`;
+        const replies=(call.answers||[]).flatMap(answer=>{
+          const criterion=answer?.criterion||answer?.id?.match(/-(C\d+)-/)?.[1];
+          if(!answer?.text||call.result.scores[criterion]!==0)return [];
+          return [`${criterion} · Выбранная реплика: ${personalize(answer.text,call.identity||{})}`];
+        });
+        return `${call.clientName}: ${call.result.total}/${callMax} · ${outcomeLabel(call.outcome)} · ${call.result.passed?'зачтено':'не зачтено'} · ${status(call)} · Доверие: ${call.trust}/100${c1?` · C1: ${[c1.explanation,c1.advice].filter(Boolean).join(' ')}`:''}${timing?` · ${timing}`:''}${[...replies,...f.notes.map(n=>n.id+' · '+n.text),f.price,f.skipped].filter(Boolean).map(line=>'\n'+line).join('')}`;
       }),
       `Итого ${res.total}/${max} · ${res.passed?'смена зачтена':'смена не зачтена'}`
     ]:[TrainingReport.text(record),status(record)];
