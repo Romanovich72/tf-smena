@@ -998,7 +998,7 @@ test('F-02: итог микроотработки соответствует т�
 test('Рабочая смена требует имя и клуб и снимает ошибку после ввода',()=>{
   for(const [name,club,first] of [['','Люблино','#managerName'],['Анна','','#managerClub'],['  ','  ','#managerName']]){
     const app=loadApp(true);
-    assert.match(app.root.innerHTML,/<datalist id="pilotClubs"><option value="Южное Бутово"><option value="Люблино"><option value="Чебоксары">/u);
+    assert.doesNotMatch(app.root.innerHTML,/datalist|pilotClubs/iu);
     assert.match(app.root.innerHTML,/id="shiftIdentityError"[^>]*role="alert"/u);
     app.setIdentity(name,club);
     app.click('#shift');
