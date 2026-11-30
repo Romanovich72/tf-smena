@@ -388,6 +388,7 @@ h1 em { color: var(--amber); font-style: normal; }
 .criterion.ok strong { color: var(--amber); }
 .criterion.miss strong { color: var(--amber); }
 .miss-review { max-width: 1000px; margin: 14px 0; border: 1.5px solid var(--line); background: var(--panel); box-shadow: var(--shadow); }
+.miss-review > p { margin: 0; padding: 12px 15px; border-top: 1px solid var(--line); font-size: 12px; }
 .miss-review summary { padding: 12px 15px; color: var(--amber); font: 600 13px var(--font-body); cursor: pointer; }
 .review-card { padding: 12px 15px; border-top: 1px solid var(--line); }
 .review-card h3 { margin: 2px 0 9px; font: 600 15px var(--font-display); }

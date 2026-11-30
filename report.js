@@ -148,7 +148,7 @@ window.TrainingReport = (() => {
     const c1=c.id==='C1'?c1Feedback(r):null;
     const reason=f.notes.find(n=>n.id===c.id)?.text;
     const example=r.answers?.find(a=>a?.criterion===c.id)?.standardExample||c.quote;
-    return !c1&&reason?entry+"\n  "+reason:c1?[entry,...(reason?[reason]:[]),`  ${c1.explanation}`,...(c1.advice?[`  ${c1.advice}`]:[])].join('\n'):`${entry}\n  Эталон: ${example}`;
+    return !c1&&reason?entry+"\n  "+reason:c1?[entry,...(reason?['  '+reason]:[]),`  ${c1.explanation}`,...(c1.advice?[`  ${c1.advice}`]:[])].join('\n'):`${entry}\n  Эталон: ${example}`;
   });const p=r.identity||{},timing=timeoutSummary(r);return [`ТЕРРИТОРИЯ ФИТНЕСА — ${r.type==='shift'?'РАБОЧАЯ СМЕНА':'ТРЕНИРОВКА'}`,`Менеджер: ${p.name||'не указан'}`,`Клуб: ${p.club||'не указан'}`,`${r.clientName} · ${new Date(r.date).toLocaleString('ru-RU')}`,`Результат: ${r.result.total}/${2*window.TRAINING_DATA.checklist.length} · ${r.result.passed?'успешная запись':'запись не зачтена'} · ${r.outcome}`,`Доверие: ${r.trust}/100`,`Ранняя утечка цены / сухая презентация: ${r.earlyPriceLeak||r.result.earlyPriceLeak?'да':'нет'}`,...[timing,f.price,f.skipped].filter(Boolean),'',...(list.length?['Зоны роста:',...list]:(f.skipped?[]:['Все критерии выполнены.']))].join('\n')}
   return {feedback,c6Reason,read,save,profile,summarizeHistory,text,timeoutSummary,c1Feedback,identity,saveIdentity};
 })();

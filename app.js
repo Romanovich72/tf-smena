@@ -140,7 +140,7 @@
       const c1=c.id==='C1'?TrainingReport.c1Feedback(record):null;
       const picked=c1?.greetingCompleted?answers[0]
         :answers.find(a=>a?.criterion===c.id||(typeof a?.id==='string'&&a.id.includes(`-${c.id}-`)));
-      if(!picked&&reason)return `<article class="review-card"><h3>${c.id} · ${esc(c.title)}</h3><p>${esc(reason)}</p>${c1?esc(c1.explanation):''}</article>`;
+      if(!picked&&reason)return `<article class="review-card"><h3>${c.id} · ${esc(c.title)} <small>0/2</small></h3><p>${esc(reason)}</p>${c1?`<p>${esc(c1.explanation)}</p>`:''}</article>`;
       const label=c1?.greetingCompleted?'Приветствие в звонке:':'Что ты выбрал:';
       const pickedText=picked?.text?esc(personalize(picked.text,record.identity||{}))
         :c1?'Выбранная реплика недоступна.':'Этап не достигнут — звонок завершился до этого шага.';
