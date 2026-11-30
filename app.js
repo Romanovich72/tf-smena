@@ -5,7 +5,7 @@
   let shiftRoster=[],drillRoster=[];
   let activeShift=null,fallbackShiftSequence=0;
   let currentRecord=null,unsavedCalls=0;
-  let page='home',mode='shift',client=null,session=null,filter='all',shiftCalls=[];
+  let page='home',mode='shift',client=null,session=null,filter='all',profileScope='personal',shiftCalls=[];
   const storage={get:key=>{try{return localStorage.getItem(key)}catch{return null}},set:(key,value)=>{try{localStorage.setItem(key,value)}catch{}},remove:key=>{try{localStorage.removeItem(key)}catch{}}};
   let pressure=storage.get('tf-noir-pressure-v1')==='true',soundOn=storage.get('tf-noir-sound-v1')!=='false';
   let timerId=null,rushLine='',trustFX='',cachedOptions=null,cachedKey='',identity=TrainingReport.identity(),drill=null,audio=null;
@@ -258,10 +258,30 @@
     root.querySelector('#again').onclick=()=>{mode=mode==='shift'?'shift':'practice';if(mode==='shift')begin(0);else{page='choose';chooseScreen()}};root.querySelector('#profile').onclick=()=>{page='profile';render()};
   }
   function profile(){
-    const rows=TrainingReport.read(),stats=TrainingReport.profile(filter),history=TrainingReport.summarizeHistory(rows);
-    const sorted=stats.filter(s=>s.total>0).sort((a,b)=>a.rate-b.rate||a.id.localeCompare(b.id)),weak=sorted[0]?.id||D.checklist[0].id;
-    shell(`<main class="panel"><div class="eyebrow">СТАТИСТИКА ТРЕНАЖЁРА</div><h1>Сильные стороны<br><em>и точки роста.</em></h1><div class="tabs"><button data-filter="all" class="${filter==='all'?'selected':''}">Всё время</button><button data-filter="shift" class="${filter==='shift'?'selected':''}">Смены</button><button data-filter="practice" class="${filter==='practice'?'selected':''}">Тренировки</button></div><div class="stats"><div><b>${history.completedShifts}</b><span>ЗАВЕРШЁННЫЕ СМЕНЫ</span></div><div><b>${history.practices}</b><span>ТРЕНИРОВКИ</span></div><div><b>${rows.length}</b><span>ВСЕГО ПОПЫТОК</span></div></div><button class="primary drill-start" id="weakDrill" data-criterion="${weak}">✦ Прокачать слабое место · ${weak}</button><p class="note">Или выберите любой критерий для короткой отработки:</p><div class="profilelist">${stats.map(s=>`<div class="profile-row"><button class="criterion-link" data-drill="${s.id}">${s.id} · ${esc(s.title)}</button><div><i style="width:${s.rate}%"></i></div><b>${s.total?s.rate+'%':'—'}</b></div>`).join('')}</div><p class="note">Статистика собрана по сохранённым попыткам в этом браузере. Звонки рабочих смен — ${history.shiftCalls}. Зачтённые смены — ${history.passedShifts}. Незавершённые смены — ${history.incompleteShifts}.${history.legacyShiftCalls?` Старые звонки без привязки к смене — ${history.legacyShiftCalls}. Они учитываются в статистике навыков.`: ''} Отработки слабых мест не сохраняются в статистику.</p><button class="secondary" id="clear">Очистить историю</button></main>`);
-    root.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;render()});root.querySelectorAll('[data-drill]').forEach(b=>b.onclick=()=>startDrill(b.dataset.drill));root.querySelector('#weakDrill').onclick=()=>startDrill(weak);root.querySelector('#clear').onclick=()=>{if(confirm('Удалить всю сохранённую историю попыток?')){storage.remove('tf-noir-training-v1');render()}};
+    const personal=profileScope==='personal';
+    const hasIdentity=Boolean(identity.name.trim()&&identity.club.trim());
+    const rows=TrainingReport.records(profileScope,identity);
+    const stats=TrainingReport.profile(filter,rows),history=TrainingReport.summarizeHistory(rows);
+    const average=TrainingReport.averageScore(rows.filter(record=>filter==='all'||record.type===filter));
+    const weakest=stats.filter(s=>s.total>0).sort((a,b)=>a.rate-b.rate||a.id.localeCompare(b.id))[0];
+    const weak=weakest?.id||D.checklist[0].id;
+    const showClear=!personal||rows.length>0;
+    const scopeNote=personal
+      ? hasIdentity?`Менеджер: ${identity.name.trim()} · Клуб: ${identity.club.trim()}`
+        :'Укажите имя менеджера и клуб на главном экране, чтобы видеть персональную статистику.'
+      :'Статистика собрана по сохранённым попыткам в этом браузере.';
+    shell(`<main class="panel"><div class="eyebrow">СТАТИСТИКА ТРЕНАЖЁРА</div><h1>Сильные стороны<br><em>и точки роста.</em></h1><div class="tabs" aria-label="Область статистики"><button data-scope="personal" class="${personal?'selected':''}" aria-pressed="${personal}">Текущий менеджер</button><button data-scope="all" class="${personal?'':'selected'}" aria-pressed="${!personal}">Весь браузер</button></div><p class="note profile-scope">${esc(scopeNote)}</p><div class="tabs"><button data-filter="all" class="${filter==='all'?'selected':''}">Всё время</button><button data-filter="shift" class="${filter==='shift'?'selected':''}">Смены</button><button data-filter="practice" class="${filter==='practice'?'selected':''}">Тренировки</button></div><div class="stats"><div><b>${history.completedShifts}</b><span>ЗАВЕРШЁННЫЕ СМЕНЫ</span></div><div><b>${history.practices}</b><span>ТРЕНИРОВКИ</span></div><div><b>${rows.length}</b><span>ВСЕГО ПОПЫТОК</span></div><div><b>${average===null?'—':`${average}/${callMax}`}</b><span>СРЕДНИЙ БАЛЛ</span></div></div><button class="primary drill-start" id="weakDrill" data-criterion="${weak}">✦ ${weakest?'Прокачать слабое место':'Начать отработку'} · ${weak}</button><p class="note">Или выберите любой критерий для короткой отработки:</p><div class="profilelist">${stats.map(s=>`<div class="profile-row"><button class="criterion-link" data-drill="${s.id}">${s.id} · ${esc(s.title)}</button><div><i style="width:${s.rate}%"></i></div><b>${s.total?s.rate+'%':'—'}</b></div>`).join('')}</div><p class="note">${personal?'По текущему менеджеру.':'По всему браузеру.'} Звонки рабочих смен — ${history.shiftCalls}. Зачтённые смены — ${history.passedShifts}. Незавершённые смены — ${history.incompleteShifts}.${!personal&&history.legacyShiftCalls?` Старые звонки без привязки к смене — ${history.legacyShiftCalls}. Они учитываются в статистике навыков.`: ''} Отработки слабых мест не сохраняются в статистику.</p>${showClear?`<button class="secondary" id="clear">${personal?'Очистить мою историю':'Очистить историю браузера'}</button><p id="historyError" class="note" role="alert"></p>`:''}</main>`);
+    root.querySelectorAll('[data-scope]').forEach(button=>button.onclick=()=>{profileScope=button.dataset.scope;render()});
+    root.querySelectorAll('[data-filter]').forEach(button=>button.onclick=()=>{filter=button.dataset.filter;render()});
+    root.querySelectorAll('[data-drill]').forEach(button=>button.onclick=()=>startDrill(button.dataset.drill));
+    root.querySelector('#weakDrill').onclick=()=>startDrill(weak);
+    if(showClear)root.querySelector('#clear').onclick=()=>{
+      const message=personal?`Удалить только записи менеджера «${identity.name.trim()}» в клубе «${identity.club.trim()}»?`
+        :'Удалить историю всех сотрудников в этом браузере?';
+      if(!confirm(message))return;
+      if(TrainingReport.clearHistory(profileScope,identity))render();
+      else root.querySelector('#historyError').textContent='Не удалось очистить историю браузера.';
+    };
   }
   function startDrill(criterionId){
     drillRoster=TrainingEngine.mix(D.clients).slice(0,3);

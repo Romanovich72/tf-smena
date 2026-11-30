@@ -414,6 +414,7 @@ h1 em { color: var(--amber); font-style: normal; }
 .panel h1 { font-size: clamp(38px, 5vw, 62px); }
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 18px 0; }
 .stats { display: flex; flex-wrap: wrap; gap: 38px; margin: 26px 0; }
+.profile-scope { overflow-wrap: anywhere; }
 .stats div { display: flex; flex-direction: column; }
 .stats b { color: var(--amber); font: 700 34px var(--font-display); }
 .stats span, .note { color: var(--muted); font: 500 10px var(--font-mono); letter-spacing: .5px; }
@@ -516,7 +517,7 @@ footer span { padding: 0 4px; color: var(--amber); }
   .result { padding: 32px 16px 45px; }
   .result h1 { font-size: 72px; }
   .result h1 small { font-size: 17px; }
-  .stats { gap: 18px; }
+  .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
   .profile-row { grid-template-columns: minmax(0, 1fr) 70px 34px; gap: 9px; }
   .panel h1 { font-size: 40px; }
   .drill-view { padding: 25px 14px 38px; }

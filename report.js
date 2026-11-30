@@ -47,7 +47,40 @@ window.TrainingReport = (() => {
     }
     return summary;
   }
-  function profile(type='all'){const rows=read().filter(r=>type==='all'||r.type===type);return window.TRAINING_DATA.checklist.map(c=>{const n=rows.filter(r=>r.result.scores[c.id]!==undefined);const ok=n.filter(r=>r.result.scores[c.id]===2).length;return {...c,done:ok,total:n.length,rate:n.length?Math.round(ok/n.length*100):0}})}
+
+  function normalizeIdentity(details){
+    const normalize=value=>String(value??'').trim().replace(/\s+/gu,' ').toLocaleLowerCase('ru');
+    return {name:normalize(details?.name),club:normalize(details?.club)};
+  }
+  function matchesIdentity(record,person){
+    const owner=normalizeIdentity(record?.identity);
+    return Boolean(person.name&&person.club&&owner.name===person.name&&owner.club===person.club);
+  }
+  function records(scope='all',details=identity()){
+    const rows=read();
+    if(scope==='all')return rows;
+    const person=normalizeIdentity(details);
+    return rows.filter(record=>matchesIdentity(record,person));
+  }
+  function averageScore(rows){
+    const scores=rows.map(record=>record.result?.total).filter(Number.isFinite);
+    return scores.length?Math.round(10*scores.reduce((sum,score)=>sum+score,0)/scores.length)/10:null;
+  }
+  function clearHistory(scope,details=identity()){
+    try{
+      const history=readHistory();
+      if(scope==='all'){
+        localStorage.removeItem(key);
+        return true;
+      }
+      const person=normalizeIdentity(details);
+      if(scope!=='personal'||!person.name||!person.club)return false;
+      const remaining=history.filter(record=>!matchesIdentity(record,person));
+      if(remaining.length!==history.length)localStorage.setItem(key,JSON.stringify(remaining));
+      return true;
+    }catch{return false}
+  }
+  function profile(type='all',records=read()){const rows=records.filter(r=>type==='all'||r.type===type);return window.TRAINING_DATA.checklist.map(c=>{const n=rows.filter(r=>r.result.scores[c.id]!==undefined);const ok=n.filter(r=>r.result.scores[c.id]===2).length;return {...c,done:ok,total:n.length,rate:n.length?Math.round(ok/n.length*100):0}})}
   function timeoutSummary(record){
     if(!record.timeouts?.length)return '';
     const stages=[...new Set(record.timeouts.map(event=>event.criterion))].join(', ');
@@ -150,5 +183,5 @@ window.TrainingReport = (() => {
     const example=r.answers?.find(a=>a?.criterion===c.id)?.standardExample||c.quote;
     return !c1&&reason?entry+"\n  "+reason:c1?[entry,...(reason?['  '+reason]:[]),`  ${c1.explanation}`,...(c1.advice?[`  ${c1.advice}`]:[])].join('\n'):`${entry}\n  Эталон: ${example}`;
   });const p=r.identity||{},timing=timeoutSummary(r);return [`ТЕРРИТОРИЯ ФИТНЕСА — ${r.type==='shift'?'РАБОЧАЯ СМЕНА':'ТРЕНИРОВКА'}`,`Менеджер: ${p.name||'не указан'}`,`Клуб: ${p.club||'не указан'}`,`${r.clientName} · ${new Date(r.date).toLocaleString('ru-RU')}`,`Результат: ${r.result.total}/${2*window.TRAINING_DATA.checklist.length} · ${r.result.passed?'успешная запись':'запись не зачтена'} · ${r.outcome}`,`Доверие: ${r.trust}/100`,`Ранняя утечка цены / сухая презентация: ${r.earlyPriceLeak||r.result.earlyPriceLeak?'да':'нет'}`,...[timing,f.price,f.skipped].filter(Boolean),'',...(list.length?['Зоны роста:',...list]:(f.skipped?[]:['Все критерии выполнены.']))].join('\n')}
-  return {feedback,c6Reason,read,save,profile,summarizeHistory,text,timeoutSummary,c1Feedback,identity,saveIdentity};
+  return {feedback,c6Reason,records,averageScore,clearHistory,read,save,profile,summarizeHistory,text,timeoutSummary,c1Feedback,identity,saveIdentity};
 })();

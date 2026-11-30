@@ -37,6 +37,7 @@ function loadApp(pressure, storage = new Map([['tf-noir-pressure-v1', String(pre
       '[data-go]': [Object.assign(node('home'), {dataset:{go:'home'}}), Object.assign(node('profile'), {dataset:{go:'profile'}})],
       '[data-client]': ['analyst','driver','woman','novice'].map(client=>Object.assign(node(client), {dataset:{client}})),
       '[data-drill]': Array.from({length:10},(_,i)=>Object.assign(node('drill-C'+(i+1)),{dataset:{drill:'C'+(i+1)}})),
+      '[data-scope]': ['personal','all'].map(scope=>Object.assign(node('scope-'+scope), {dataset:{scope}})),
       '[data-filter]': ['all','shift','practice'].map(filter=>Object.assign(node('filter-'+filter), {dataset:{filter}})),
       '.choices .answer': [0,1,2,3].map(node)
     })[selector] || []
@@ -689,6 +690,9 @@ test('Профиль группирует две полные, одну неза
   assert.notEqual(second[0].shiftId,first[0].shiftId);
   assert.match(app.root.innerHTML,/>80<small> \/ 80/);
   app.click('#profile');
+  assert.match(app.root.innerHTML,/<b>1<\/b><span>ЗАВЕРШЁННЫЕ СМЕНЫ/);
+  assert.match(app.root.innerHTML,/Менеджер: Дмитрий · Клуб: Люблино/u);
+  app.click('scope-all');
   assert.match(app.root.innerHTML,/<b>2<\/b><span>ЗАВЕРШЁННЫЕ СМЕНЫ/);
   assert.equal(savedHistory(app).shiftCalls-savedHistory(app).legacyShiftCalls,8);
   app.click('home');
@@ -743,6 +747,10 @@ test('Исторический отчёт использует снимок ид
   assert.equal(reloaded.report.profile('all')[0].total,4);
   assert.equal(reloaded.report.profile('shift')[0].total,1);
   assert.equal(reloaded.report.profile('practice')[0].total,3);
+  assert.match(reloaded.root.innerHTML,/<b>2<\/b><span>ВСЕГО ПОПЫТОК/u);
+  assert.doesNotMatch(reloaded.root.innerHTML,/Старые звонки без привязки к смене/u);
+  reloaded.click('scope-all');
+  assert.match(reloaded.root.innerHTML,/<b>4<\/b><span>ВСЕГО ПОПЫТОК/u);
   for(const filter of ['shift','practice','all']){
     reloaded.click('filter-'+filter);
     assert.match(reloaded.root.innerHTML,new RegExp('data-filter="'+filter+'" class="selected"'));
@@ -1028,4 +1036,74 @@ test('В смене доверие скрыто после ответов и т�
   practice.tick(33);
   assert.equal(callView(practice).trust,before-8);
   assert.match(practice.root.innerHTML,/trust-down/u);
+});
+
+test('Персональный профиль нормализует имя и клуб и считает средний балл и слабый критерий по вкладке',()=>{
+  const call=(identity,total,weak,type='practice')=>({
+    ...legacyCall,type,identity,result:{...legacyCall.result,total,scores:{...legacyCall.result.scores,[weak]:0}}
+  });
+  const anna={name:'Анна',club:'Южное Бутово'};
+  const annaOther={name:'Анна',club:'Люблино'};
+  const colleague={name:'Марина',club:'Южное Бутово'};
+  const rows=[
+    call(anna,18,'C4','shift'),
+    call({name:'  анна  ',club:'Южное  бутово'},17,'C7'),
+    call(annaOther,12,'C3'),call(colleague,19,'C5'),legacyCall,
+    call({name:'Анна',club:''},8,'C1')
+  ];
+  const storage=new Map([[historyKey,JSON.stringify(rows)]]);
+  const app=loadApp(false,storage);
+  function check(count,score,weak){
+    assert.ok(app.root.innerHTML.includes('<b>'+count+'</b><span>ВСЕГО ПОПЫТОК'));
+    assert.ok(app.root.innerHTML.includes('<b>'+score+'</b><span>СРЕДНИЙ БАЛЛ'));
+    if(weak)assert.ok(app.root.innerHTML.includes('id="weakDrill" data-criterion="'+weak+'"'));
+  }
+  app.click('profile');check(0,'—');
+  assert.match(app.root.innerHTML,/Укажите имя менеджера и клуб/u);
+  assert.doesNotMatch(app.root.innerHTML,/id="clear"|Старые звонки/u);
+  app.click('scope-all');check(6,'15.7/20');
+  assert.match(app.root.innerHTML,/Старые звонки без привязки к смене — 2/u);
+  app.click('home');app.setIdentity(anna.name,anna.club);app.click('profile');app.click('scope-personal');
+  check(2,'17.5/20','C4');
+  app.click('filter-practice');check(2,'17/20','C7');
+  app.click('filter-shift');check(2,'18/20','C4');
+  app.click('home');app.setIdentity(annaOther.name,annaOther.club);app.click('profile');
+  check(1,'—');
+  app.click('filter-all');check(1,'12/20','C3');
+  app.click('home');app.setIdentity(colleague.name,colleague.club);app.click('profile');
+  check(1,'19/20','C5');
+  assert.equal(app.history().length,6);
+});
+
+test('Очистка истории учитывает область и сохраняет данные при сбоях',()=>{
+  const anna={name:'Анна',club:'Люблино'};
+  const mine={...legacyCall,identity:{name:' АННА ',club:'люблино'}};
+  const otherClub={...legacyCall,identity:{name:'Анна',club:'Чебоксары'}};
+  const otherPerson={...legacyCall,identity:{name:'Марина',club:'Люблино'}};
+  const original=JSON.stringify([mine,otherClub,otherPerson,legacyCall]);
+  let confirmDelete=false,fail=false;
+  const prompts=[];
+  const storage=new Map([[historyKey,original],[identityKey,JSON.stringify(anna)]]);
+  const app=loadApp(false,storage,{
+    confirm:message=>{prompts.push(message);return confirmDelete},
+    beforeWrite:key=>{if(fail&&key===historyKey)throw Error('write failed')}
+  });
+  app.click('profile');app.click('#clear');
+  assert.match(prompts.at(-1),/только.*Анна.*Люблино/u);
+  assert.equal(storage.get(historyKey),original);
+  confirmDelete=true;fail=true;app.click('#clear');
+  assert.equal(storage.get(historyKey),original);
+  assert.match(app.node('#historyError').textContent,/Не удалось очистить/u);
+  fail=false;app.click('#clear');
+  assert.deepEqual(app.history(),[otherClub,otherPerson,legacyCall]);
+  assert.doesNotMatch(app.root.innerHTML,/id="clear"/u);
+  app.click('scope-all');
+  storage.set(historyKey,'{broken');
+  app.click('#clear');
+  assert.match(prompts.at(-1),/всех сотрудников в этом браузере/u);
+  assert.equal(storage.get(historyKey),'{broken');
+  storage.set(historyKey,original);
+  app.click('#clear');
+  assert.equal(storage.has(historyKey),false);
+  assert.equal(storage.has(identityKey),true);
 });
