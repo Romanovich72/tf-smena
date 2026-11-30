@@ -161,6 +161,10 @@ h1 em { color: var(--amber); font-style: normal; }
   font: 500 14px var(--font-body);
 }
 .setup input:not([type="checkbox"]):focus { border-color: var(--amber); outline: 1px solid var(--amber); }
+.setup input[aria-invalid="true"],
+.setup input[aria-invalid="true"]:focus { border-color: var(--red); outline: 1px solid var(--red); }
+.setup-error { margin: 10px 0 0; color: #ffaaa6; font-size: 13px; }
+.setup-error:empty { margin: 0; }
 .pressure-toggle {
   position: relative;
   display: flex;
@@ -367,6 +371,11 @@ h1 em { color: var(--amber); font-style: normal; }
 .callbottom { grid-area: bottom; margin: 0; color: var(--muted); font: 500 9px var(--font-mono); letter-spacing: .8px; }
 .call:where(:has(> .rush)) { grid-template-areas: "head head" "trust clock" "dialog rush" "dossier choices" "bottom bottom"; }
 .call:has(> .rush) > .choices { grid-area: choices; }
+@media (min-width: 900px) {
+  .shift-call { grid-template-areas: "head head" "dialog choices" "dossier choices" "bottom bottom"; }
+  .shift-call:has(> .clockline) { grid-template-areas: "head clock" "dialog choices" "dossier choices" "bottom bottom"; }
+  .shift-call:has(> .rush) { grid-template-areas: "head clock" "dialog rush" "dossier choices" "bottom bottom"; }
+}
 
 .result {
   min-height: 75vh;
@@ -457,6 +466,7 @@ footer span { padding: 0 4px; color: var(--amber); }
     min-height: 0;
     padding: 15px 16px 25px;
   }
+  .shift-call { grid-template-areas: "head" "clock" "dialog" "rush" "choices" "dossier" "bottom"; }
   .calltop { min-height: 30px; }
   .trust { margin: 9px 0 10px; }
   .clockline { margin-bottom: 10px; }

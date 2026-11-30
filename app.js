@@ -27,11 +27,37 @@
   }
   function render(){if(page==='home')home();else if(page==='choose')chooseScreen();else if(page==='call')call();else if(page==='result')result();else if(page==='profile')profile();else if(page==='drill')drillScreen()}
   function home(){
-    shell(`<main class="hero" style="--hero:url('assets/${D.sessionStart}')"><div class="eyebrow">СИМУЛЯТОР ВХОДЯЩИХ ЗВОНКОВ · ВЕРСИЯ 2.0</div><h1>Каждый звонок<br><em>меняет смену.</em></h1><p>За смену вы принимаете звонки всех клиентов в случайном порядке.</p><div class="actions"><button class="primary" id="shift">▶ Рабочая смена · ${D.clients.length} звонка</button><button class="secondary" id="free">Свободная тренировка</button></div><div class="micro">ЧЕСТНАЯ ПЕРЕМЕШКА <i>·</i> РАСКРЫТИЕ МОТИВА <i>·</i> РАЗБОР ПО СТАНДАРТУ</div></main><section class="setup"><div class="eyebrow">ПАРАМЕТРЫ СМЕНЫ</div><div class="setup-grid"><label>Имя менеджера<input id="managerName" maxlength="60" value="${esc(identity.name)}" placeholder="Например, Анна"></label><label>Клуб<input id="managerClub" maxlength="80" value="${esc(identity.club)}" placeholder="Например, Южное Бутово"></label><label class="pressure-toggle"><input id="pressureMode" type="checkbox" ${pressure?'checked':''}><span><b>Под давлением</b><small>33 секунды на ответ · таймер можно выключить</small></span><i class="switch"></i></label></div></section><section class="roster"><div class="eyebrow">ПСИХОТИПЫ СИМУЛЯТОРА</div><div class="cards">${D.clients.map(c=>`<article class="client" style="--pic:url('assets/${c.image}')"><b>${esc(c.name)}</b><span>${esc(c.persona)}</span></article>`).join('')}</div></section>`);
-    const save=()=>{identity={name:root.querySelector('#managerName').value.trim(),club:root.querySelector('#managerClub').value.trim()};TrainingReport.saveIdentity(identity)};
-    root.querySelector('#managerName').oninput=save;root.querySelector('#managerClub').oninput=save;
+    shell(`<main class="hero" style="--hero:url('assets/${D.sessionStart}')"><div class="eyebrow">СИМУЛЯТОР ВХОДЯЩИХ ЗВОНКОВ · ВЕРСИЯ 2.0</div><h1>Каждый звонок<br><em>меняет смену.</em></h1><p>За смену вы принимаете звонки всех клиентов в случайном порядке.</p><div class="actions"><button class="primary" id="shift">▶ Рабочая смена · ${D.clients.length} звонка</button><button class="secondary" id="free">Свободная тренировка</button></div><div class="micro">ЧЕСТНАЯ ПЕРЕМЕШКА <i>·</i> РАСКРЫТИЕ МОТИВА <i>·</i> РАЗБОР ПО СТАНДАРТУ</div></main><section class="setup"><div class="eyebrow">ПАРАМЕТРЫ СМЕНЫ</div><div class="setup-grid"><label>Имя менеджера<input id="managerName" maxlength="60" value="${esc(identity.name)}" placeholder="Например, Анна"></label><label>Клуб<input id="managerClub" list="pilotClubs" maxlength="80" value="${esc(identity.club)}" placeholder="Например, Южное Бутово"></label><datalist id="pilotClubs"><option value="Южное Бутово"><option value="Люблино"><option value="Чебоксары"></datalist><label class="pressure-toggle"><input id="pressureMode" type="checkbox" ${pressure?'checked':''}><span><b>Под давлением</b><small>33 секунды на ответ · таймер можно выключить</small></span><i class="switch"></i></label></div><p id="shiftIdentityError" class="setup-error" role="alert"></p></section><section class="roster"><div class="eyebrow">ПСИХОТИПЫ СИМУЛЯТОРА</div><div class="cards">${D.clients.map(c=>`<article class="client" style="--pic:url('assets/${c.image}')"><b>${esc(c.name)}</b><span>${esc(c.persona)}</span></article>`).join('')}</div></section>`);
+    const nameField=root.querySelector('#managerName'),clubField=root.querySelector('#managerClub');
+    const fields=[nameField,clubField],error=root.querySelector('#shiftIdentityError');
+    const readIdentity=()=>({name:nameField.value.trim(),club:clubField.value.trim()});
+    for(const field of fields)field.oninput=()=>{
+      identity=readIdentity();
+      TrainingReport.saveIdentity(identity);
+      error.textContent='';
+      for(const input of fields){
+        input.removeAttribute('aria-invalid');
+        input.removeAttribute('aria-describedby');
+      }
+    };
     root.querySelector('#pressureMode').onchange=e=>{pressure=e.target.checked;storage.set('tf-noir-pressure-v1',String(pressure))};
-    root.querySelector('#shift').onclick=()=>{mode='shift';begin(0)};root.querySelector('#free').onclick=()=>{mode='practice';page='choose';chooseScreen()};
+    root.querySelector('#shift').onclick=()=>{
+      const details=readIdentity();
+      const missing=fields.filter(field=>!field.value.trim());
+      if(missing.length){
+        error.textContent='Для старта рабочей смены укажите имя менеджера и клуб.';
+        for(const field of missing){
+          field.setAttribute('aria-invalid','true');
+          field.setAttribute('aria-describedby',error.id);
+        }
+        missing[0].focus();
+        return;
+      }
+      identity=details;
+      TrainingReport.saveIdentity(identity);
+      mode='shift';begin(0);
+    };
+    root.querySelector('#free').onclick=()=>{mode='practice';page='choose';chooseScreen()};
   }
   function chooseScreen(){shell(`<main class="panel"><div class="eyebrow">СВОБОДНАЯ ТРЕНИРОВКА</div><h1>Выберите клиента</h1><div class="cards">${D.clients.map(c=>`<button class="client pick" data-client="${c.id}" style="--pic:url('assets/${c.image}')"><b>${esc(c.name)}</b><span>${esc(c.persona)}</span></button>`).join('')}</div><p>Тренировка сохраняется отдельно от официальной статистики смен.</p></main>`);root.querySelectorAll('[data-client]').forEach(b=>b.onclick=()=>{mode='practice';beginClient(D.clients.find(c=>c.id===b.dataset.client))})}
   function begin(i){
@@ -59,13 +85,13 @@
   function call(){
     const key=`${client.id}:${session.step}`;if(!cachedOptions||cachedKey!==key){cachedOptions=TrainingEngine.options(session);cachedKey=key}const opt=cachedOptions;if(!opt){finish();return}
     const currentCall=session;
-    const at=session.shiftIndex??0;
+    const inShift=mode==='shift',at=session.shiftIndex??0;
     const last=session.answers.at(-1),line=last?.reply||session.context.prompt,fx=trustFX;trustFX='';
     const notes = ['ОПЫТ', 'ЗАДАЧА', 'ФОРМАТ'].flatMap((label, index) => {
       if (!session.revealedClueIds.includes(['C3','C4','C5'][index])) return [];
       return [`<div class="clue"><span>${label}</span><p>${esc((session.context.dossier ?? client.dossier)[index])}</p></div>`];
     });
-    shell(`<main class="call" style="--portrait:url('assets/${esc(client.image)}')"><div class="calltop"><span class="eyebrow">${mode==='shift'?`РАБОЧАЯ СМЕНА · ЗВОНОК ${at+1} ИЗ ${shiftRoster.length}`:'ТРЕНИРОВКА · СВОБОДНЫЙ РЕЖИМ'}</span></div><div class="trust ${fx}"><span>ДОВЕРИЕ КЛИЕНТА</span><div><i style="width:${session.trust}%"></i></div><b>${session.trust}</b></div><section class="dialog"><div class="avatar"></div><div><div class="eyebrow">${esc(client.name.toUpperCase())}</div><p class="customer">${esc(line)}</p></div></section><aside class="dossier"><div class="dossier-head">ЗАМЕТКИ ПО ЗВОНКУ</div>${notes.length ? notes.join('') : '<p>Фиксируйте важные детали по ходу разговора — они появятся здесь</p>'}</aside>${pressure?`<div class="clockline"><span>⏱ <b id="timer">33</b> сек.</span><span>На ответ</span></div>`:''}${rushLine?`<div class="rush">${esc(rushLine)}</div>`:''}<section class="choices">${opt.answers.map((a,index)=>`<button class="answer"><span class="answer-key" aria-hidden="true">${index+1}</span><span class="answer-text">${esc(personalize(a.text,session.identity))}</span></button>`).join('')}</section><div class="callbottom">ВХОДЯЩИЙ ЗВОНОК · ВЫБОР ОТВЕТА ВЛИЯЕТ НА ДОВЕРИЕ</div></main>`);
+    shell(`<main class="call${inShift?' shift-call':''}" style="--portrait:url('assets/${esc(client.image)}')"><div class="calltop"><span class="eyebrow">${mode==='shift'?`РАБОЧАЯ СМЕНА · ЗВОНОК ${at+1} ИЗ ${shiftRoster.length}`:'ТРЕНИРОВКА · СВОБОДНЫЙ РЕЖИМ'}</span></div>${inShift?'':`<div class="trust ${fx}"><span>ДОВЕРИЕ КЛИЕНТА</span><div><i style="width:${session.trust}%"></i></div><b>${session.trust}</b></div>`}<section class="dialog"><div class="avatar"></div><div><div class="eyebrow">${esc(client.name.toUpperCase())}</div><p class="customer">${esc(line)}</p></div></section><aside class="dossier"><div class="dossier-head">ЗАМЕТКИ ПО ЗВОНКУ</div>${notes.length ? notes.join('') : '<p>Фиксируйте важные детали по ходу разговора — они появятся здесь</p>'}</aside>${pressure?`<div class="clockline"><span>⏱ <b id="timer">33</b> сек.</span><span>На ответ</span></div>`:''}${rushLine?`<div class="rush">${esc(rushLine)}</div>`:''}<section class="choices">${opt.answers.map((a,index)=>`<button class="answer"><span class="answer-key" aria-hidden="true">${index+1}</span><span class="answer-text">${esc(personalize(a.text,session.identity))}</span></button>`).join('')}</section><div class="callbottom">${inShift?'РАБОЧАЯ СМЕНА · ОЦЕНКА ПОСЛЕ ЗАВЕРШЕНИЯ':'ВХОДЯЩИЙ ЗВОНОК · ВЫБОР ОТВЕТА ВЛИЯЕТ НА ДОВЕРИЕ'}</div></main>`);
     root.querySelectorAll('.choices .answer').forEach((button,index)=>button.onclick=()=>{
       if(page!=='call'||session!==currentCall||session.done)return;
       const answer=opt.answers[index];
@@ -73,7 +99,7 @@
       stopTimer();
       const before=session.trust;
       session=TrainingEngine.choose(session,{...answer,...(opt.criterion==='C8'&&!answer.events.includes('C8')?{standardExample:opt.answers.find(a=>a.events.includes('C8'))?.text}:{}),criterion:opt.criterion,stopword:D.findStopPhrase(answer,opt.criterion)});
-      trustFX=session.trust>before?'trust-up':session.trust<before?'trust-down':'';
+      if(!inShift)trustFX=session.trust>before?'trust-up':session.trust<before?'trust-down':'';
       rushLine='';
       if(session.done){finish();return}
       playSound('click');
@@ -96,7 +122,7 @@
       if(seconds>0)return;
       stopTimer();
       session=TrainingEngine.timeout(session);
-      trustFX='trust-down';
+      if(mode!=='shift')trustFX='trust-down';
       if(session.done){finish();return}
       playSound('timeout');
       rushLine='У меня мало времени. Давайте быстрее, пожалуйста.';
@@ -219,7 +245,7 @@
         const timing=TrainingReport.timeoutSummary(call);
         const c1=TrainingReport.c1Feedback(call);
         const f=TrainingReport.feedback(call);
-        return `${call.clientName}: ${call.result.total}/${callMax} · ${outcomeLabel(call.outcome)} · ${call.result.passed?'зачтено':'не зачтено'} · ${status(call)}${c1?` · C1: ${[c1.explanation,c1.advice].filter(Boolean).join(' ')}`:''}${timing?` · ${timing}`:''}${[...f.notes.map(n=>n.id+' · '+n.text),f.price,f.skipped].filter(Boolean).map(line=>'\n'+line).join('')}`;
+        return `${call.clientName}: ${call.result.total}/${callMax} · ${outcomeLabel(call.outcome)} · ${call.result.passed?'зачтено':'не зачтено'} · ${status(call)} · Доверие: ${call.trust}/100${c1?` · C1: ${[c1.explanation,c1.advice].filter(Boolean).join(' ')}`:''}${timing?` · ${timing}`:''}${[...f.notes.map(n=>n.id+' · '+n.text),f.price,f.skipped].filter(Boolean).map(line=>'\n'+line).join('')}`;
       }),
       `Итого ${res.total}/${max} · ${res.passed?'смена зачтена':'смена не зачтена'}`
     ]:[TrainingReport.text(record),status(record)];

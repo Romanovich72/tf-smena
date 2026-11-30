@@ -12,8 +12,21 @@ function loadApp(pressure, storage = new Map([['tf-noir-pressure-v1', String(pre
   let html = '';
   let clip = '';
   const temporaryFields=new Set();
+  function readMockIdentity(){try{return JSON.parse(storage.get('tf-noir-identity-v1')||'null')}catch{return null}}
   const node = key => {
-    if (!buttons.has(key)) buttons.set(key, {setAttribute(){},focus(){this.focused=true},select(){this.selected=true}});
+    if(!buttons.has(key)){
+      const attrs=new Map();
+      const id=typeof key==='string'&&key.startsWith('#')?key.slice(1):undefined;
+      const details=readMockIdentity();
+      buttons.set(key,{
+        id,value:id==='managerName'?details?.name||'':id==='managerClub'?details?.club||'':'',
+        textContent:'',
+        setAttribute(name,value){attrs.set(name,value)},
+        getAttribute(name){return attrs.get(name)??null},
+        removeAttribute(name){attrs.delete(name)},
+        focus(){this.focused=true},select(){this.selected=true}
+      });
+    }
     return buttons.get(key);
   };
   const root = {
@@ -67,10 +80,10 @@ function loadApp(pressure, storage = new Map([['tf-noir-pressure-v1', String(pre
   let stage;
   const options=env.TrainingEngine.options;
   env.TrainingEngine.options=session=>stage=options(session);
-  if (faults.practiceOpening !== undefined) {
-    const start=env.TrainingEngine.start;
-    env.TrainingEngine.start=(client,mode,index)=>start(client,mode,index??(client.id===(faults.practiceClient??'analyst')?faults.practiceOpening:null));
-  }
+  let activeSession;
+  const start=env.TrainingEngine.start,timeout=env.TrainingEngine.timeout;
+  env.TrainingEngine.start=(client,mode,index)=>activeSession=start(client,mode,index??(client.id===(faults.practiceClient??'analyst')?faults.practiceOpening:null));
+  env.TrainingEngine.timeout=session=>activeSession=timeout(session);
   const click=key=>node(key).onclick({preventDefault(){},currentTarget:node(key)});
   const choose=(kind='correct')=>{
     const index=stage.answers.findIndex(a=>typeof kind==='function'?kind(a):kind==='rough'?a.rough:kind==='correct'?a.events.includes(stage.criterion):!a.events.length&&!a.rough);
@@ -84,7 +97,7 @@ function loadApp(pressure, storage = new Map([['tf-noir-pressure-v1', String(pre
     }
   };
   return {click,choose,tick,intervals,tones,node,root,storage,temporaryFields,history:()=>JSON.parse(storage.get('tf-noir-training-v1')||'[]'),clipboard:()=>clip,
-    stage:()=>stage, engine:env.TrainingEngine, data:env.TRAINING_DATA, report:env.TrainingReport,
+    stage:()=>stage, trust:()=>activeSession?.trust, engine:env.TrainingEngine, data:env.TRAINING_DATA, report:env.TrainingReport,
     setIdentity(name,club){node('#managerName').value=name;node('#managerClub').value=club;node('#managerName').oninput()},
     completeCall(){for(let i=0;i<10;i++)choose()},
     practice(client='analyst'){click('#free');click(client)}};
@@ -136,6 +149,7 @@ test('Семейные заметки раскрываются по очеред
   assert.match(notes(),/Фиксируйте важные детали/u);
 
   app.click('home');
+  app.setIdentity('Анна','Люблино');
   app.click('#shift');
   for(let i=0;i<4;i++)app.completeCall();
   const shift=app.history().slice(1);
@@ -464,6 +478,7 @@ test('C1 в старых отчётах сообщает о недостающи
 
 test('Смена показывает и копирует причину незачёта C1 отдельно для нужного клиента',async()=>{
   const app=loadApp(false,undefined,{practiceClient:'driver',practiceOpening:1});
+  app.setIdentity('Анна','Люблино');
   app.click('#shift');
   for(let call=0;call<4;call++){
     const isDriver=app.root.innerHTML.includes('ТОРОПЫГА ЗА РУЛЁМ');
@@ -559,6 +574,7 @@ test('При переигрывании предупреждение сбрас�
 
 test('Таймер — отдельные события, один интервал и одна запись после обрыва', async()=>{
   const app=loadApp(true);
+  app.setIdentity('Анна','Люблино');
   app.click('#shift');
   const opening=callView(app);
   app.tick(32);
@@ -566,14 +582,15 @@ test('Таймер — отдельные события, один интерв�
   app.tick(1);
   assert.equal(app.root.innerHTML.split(rushReminder).length-1,1);
   app.tick(33);
-  assert.deepEqual(callView(app),{...opening,trust:34});
+  assert.deepEqual(callView(app),opening);
+  assert.equal(app.trust(),34);
   assert.equal(app.root.innerHTML.split(rushReminder).length-1,1);
   const staleTick=app.intervals.values().next().value;
   const staleClick=app.node(0).onclick;
   app.tick(99);
   assert.match(app.root.innerHTML,/ЗВОНОК 2 ИЗ 4/);
   assert.doesNotMatch(app.root.innerHTML,/<div class="rush">/u);
-  assert.equal(callView(app).trust,50);
+  assert.equal(app.trust(),50);
   assert.match(app.root.innerHTML,/<b id="timer">33<\/b>/u);
   staleTick();
   staleClick();
@@ -581,6 +598,7 @@ test('Таймер — отдельные события, один интерв�
   assert.equal(app.history().length,1);
   assert.equal(first.outcome,'hangup');
   assert.equal(first.answers.length,0);
+  assert.equal(first.trust,10);
   assert.deepEqual(first.timeouts,[50,42,34,26,18].map(trustBefore=>({criterion:'C1',trustBefore,trustAfter:trustBefore-8})));
   for(let call=0;call<3;call++)for(let move=0;move<10;move++)app.choose();
   assert.equal(app.intervals.size,0);
@@ -590,6 +608,7 @@ test('Таймер — отдельные события, один интерв�
   await app.click('#copy');
   assert.match(app.clipboard(),/Истечения времени: 5\. Этапы: C1\./);
   assert.equal(app.clipboard().split('Истечения времени').length,2);
+  assert.match(app.clipboard(),/Доверие: 10\/100/u);
   app.click('#again');
   assert.equal(app.intervals.size,1);
   const beforeNavigation=app.intervals.values().next().value;
@@ -609,6 +628,7 @@ test('Таймер — отдельные события, один интерв�
 test('В звонке звук нейтрален, оценки слышны в микроотработке',()=>{
   const app=loadApp(false);
   const tones=()=>app.tones.splice(0);
+  app.setIdentity('Анна','Люблино');
   app.click('#shift');
   app.choose();assert.deepEqual(tones(),[880]);
   app.choose('soft');assert.deepEqual(tones(),[880]);
@@ -784,6 +804,7 @@ test('Частичный и полный отказ записи смены со
     attempted.push(record.shiftId);
     if(failure==='all'||(failure==='second'&&record.shiftCallIndex===2))throw new Error('write failed');
   }});
+  app.setIdentity('Анна','Люблино');
   app.click('#shift');
   const play=()=>{for(let i=0;i<4;i++)app.completeCall()};
   const check=async count=>{
@@ -896,7 +917,7 @@ test('Отмена выхода сохраняет звонок и интерв�
       assert.equal(message.includes('смена останется незавершённой'),shift);
       return allow;
     }});
-    if(shift){app.click('#shift');app.completeCall()}else app.practice();
+    if(shift){app.setIdentity('Анна','Люблино');app.click('#shift');app.completeCall()}else app.practice();
     for(let i=0;i<4;i++)app.choose();
     if(pressure)app.tick(3);
     const html=app.root.innerHTML,stage=app.stage(),timer=[...app.intervals.keys()];
@@ -964,4 +985,47 @@ test('F-02: итог микроотработки соответствует т�
     assert.ok(app.root.innerHTML.includes(count+' из 3'));
     assert.ok(app.root.innerHTML.includes(title));
   }
+});
+
+test('Рабочая смена требует имя и клуб и снимает ошибку после ввода',()=>{
+  for(const [name,club,first] of [['','Люблино','#managerName'],['Анна','','#managerClub'],['  ','  ','#managerName']]){
+    const app=loadApp(true);
+    assert.match(app.root.innerHTML,/<datalist id="pilotClubs"><option value="Южное Бутово"><option value="Люблино"><option value="Чебоксары">/u);
+    assert.match(app.root.innerHTML,/id="shiftIdentityError"[^>]*role="alert"/u);
+    app.setIdentity(name,club);
+    app.click('#shift');
+    assert.equal(app.stage(),undefined);
+    assert.equal(app.intervals.size,0);
+    assert.equal(app.node(first).focused,true);
+    assert.equal(app.node(first).getAttribute('aria-invalid'),'true');
+    assert.match(app.node('#shiftIdentityError').textContent,/укажите имя менеджера и клуб/u);
+    app.setIdentity(' Анна ',' Другой клуб ');
+    assert.equal(app.node(first).getAttribute('aria-invalid'),null);
+    assert.equal(app.node('#shiftIdentityError').textContent,'');
+    app.click('#shift');
+    assert.equal(app.stage().criterion,'C1');
+    assert.equal(app.intervals.size,1);
+  }
+});
+
+test('В смене доверие скрыто после ответов и тайм-аута, в тренировке шкала работает без идентификации',()=>{
+  const shift=loadApp(true);
+  shift.setIdentity('Анна','Чебоксары');shift.click('#shift');
+  for(const action of [()=>{},()=>shift.choose(),()=>shift.choose('rough'),()=>shift.tick(33)]){
+    action();
+    assert.doesNotMatch(shift.root.innerHTML,/class="trust\b|trust-up|trust-down/u);
+    assert.match(shift.root.innerHTML,/РАБОЧАЯ СМЕНА · ОЦЕНКА ПОСЛЕ ЗАВЕРШЕНИЯ/u);
+  }
+  assert.match(shift.root.innerHTML,/class="rush"/u);
+  const practice=loadApp(true);
+  practice.practice();
+  assert.equal(callView(practice).trust,50);
+  assert.match(practice.root.innerHTML,/class="trust /u);
+  practice.choose();practice.choose();
+  const before=callView(practice).trust;
+  assert.ok(before>50);
+  assert.match(practice.root.innerHTML,/trust-up/u);
+  practice.tick(33);
+  assert.equal(callView(practice).trust,before-8);
+  assert.match(practice.root.innerHTML,/trust-down/u);
 });
