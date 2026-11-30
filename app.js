@@ -178,7 +178,7 @@
         : `<p><b>Почему это ошибка:</b> ${esc(reason||c.rule)}</p>${example}`;
       return `<article class="review-card"><h3>${c.id} · ${esc(c.title)} <small>0/2</small></h3><p><b>${label}</b> ${pickedText}</p>${picked?.stopword?`<div class="stopword-feedback"><b>СТОП-ФРАЗА</b> · «${esc(picked.stopword.phrase)}»<p>Замена по стандарту: <q>${esc(paymentExample||picked.stopword.quote)}</q></p></div>`:''}${explanation}</article>`;
     }).join('');
-    return note+`<details class="miss-review"><summary>${isFullShift?`${esc(record.clientName)} · `:''}${missed.length} критериев без баллов — раскрыть разбор</summary>${cards}${[f.price,f.skipped].filter(Boolean).map(line=>`<p>${esc(line)}</p>`).join('')}</details>`;
+    return note+`<details class="miss-review"><summary>${isFullShift?`${esc(record.clientName)} · `:''}${missed.length} критериев без баллов — раскрыть разбор</summary>${cards}${f.price?`<p class="price-warning">${esc(f.price)}</p>`:''}${f.skipped?`<p>${esc(f.skipped)}</p>`:''}</details>`;
   }
   function transcript(record,isFullShift=false){
     const stageFrom=id=>typeof id==='string'?id.match(/(?:^|-)(C(?:10|[1-9]))(?:-|$)/)?.[1]:undefined;
