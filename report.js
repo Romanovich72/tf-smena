@@ -108,10 +108,47 @@ window.TrainingReport = (() => {
     }
     return {greetingCompleted,explanation:reasons.join(' '),advice:advice.join(' ')};
   }
-  function text(r){const list=window.TRAINING_DATA.checklist.filter(c=>r.result.scores[c.id]===0).map(c=>{
+  const c6Reasons={
+    incomplete:'Перечислены свойства клуба, но не объяснена польза для гостя. Свяжите конкретную характеристику с тем, что гость хочет получить.',
+    assumption:'Рекомендация опирается на предположение. Уточните, важна ли гостю предложенная возможность.',
+    offTarget:'Предложено другое направление вместо запрошенного. Вернитесь к задаче гостя и покажите, как клуб поможет её решить.',
+    contradictsNeed:'Предложенный формат прямо противоречит тому, что гость назвал важным. Подберите вариант с учётом этого ограничения.',
+    evasion:'Подбор оставлен гостю. Дайте рекомендацию в разговоре, а материалы предложите как дополнение.',
+    pressure:'Один формат представлен как обязательный. Объясните доступные варианты и оставьте выбор гостю.',
+    general:'Прозвучала общая презентация. Сначала уточните цель гостя, затем объясните пользу подходящей зоны.',
+    price:'Вместо презентации названа цена. Уточните задачу гостя и свяжите с ней возможности клуба.'
+  };
+  function c6Reason(answer){return c6Reasons[answer?.c6Error]||'В записи недостаточно данных для определения типа ошибки C6.'}
+  function feedback(r){
+    const answers=Array.isArray(r.answers)?r.answers:[];
+    const stages=answers.map(a=>a?.criterion||a?.id?.match(/-(C\d+)-/)?.[1]);
+    const notes=[],unreached=[];
+    const terminal=r.outcome==='hangup'&&r.timeouts?.at(-1);
+    const timeout=terminal&&terminal.trustAfter<=15?terminal.criterion:null;
+    const order=['C1','C2','C3','C4','C5','C6','C9','C7','C8','C10'];
+    const completeLog=Array.isArray(r.answers)&&stages.every((id,i)=>id===order[i])&&(stages.length>0||timeout==='C1');
+    for(const c of window.TRAINING_DATA.checklist){
+      if(r.result.scores[c.id]!==0)continue;
+      const picked=answers[stages.indexOf(c.id)];
+      if(!picked&&c.id===timeout)notes.push({id:c.id,text:'Этап показан, ответ не выбран: время истекло.'});
+      else if(!picked&&completeLog&&r.outcome==='hangup'&&order.indexOf(c.id)>=stages.length)unreached.push(c.id);
+      else if(!picked)notes.push({id:c.id,text:'В записи недостаточно данных о ходе этого этапа.'});
+      else if(c.id==='C6'){
+        const facts=answers.slice(0,stages.indexOf('C6')).filter(a=>a.events?.some(id=>id==='C3'||id==='C4')).map(a=>a.reply).filter(Boolean);
+        notes.push({id:c.id,text:[c6Reason(picked),...facts.map(line=>'Гость сказал: «'+line+'»')].join(' ')});
+      }
+    }
+    const price=answers.some(a=>a?.earlyLeakTriggered&&window.TRAINING_DATA.quotesAnnualPrice(a.text||''))?'Названа запрещённая годовая цена 89 100. Дополнительный штраф −8 к доверию. Звонок не засчитывается независимо от баллов.':
+      (r.earlyPriceLeak||r.result.earlyPriceLeak)?(answers.some(a=>a?.earlyLeakTriggered)?'Переход к цене или сухой презентации до выявления потребности. Дополнительный штраф −8 к доверию, звонок не засчитывается.':'Зафиксировано нарушение подачи цены или презентации. Точная причина в записи недоступна. Дополнительный штраф −8 к доверию, звонок не засчитывается.') : '';
+    const skipped=unreached.length?'До этих этапов звонок не дошёл: '+order.filter(id=>unreached.includes(id)).join(', ')+'.':'';
+    return {notes,unreached,price,skipped};
+  }
+  function text(r){const f=feedback(r);const list=window.TRAINING_DATA.checklist.filter(c=>r.result.scores[c.id]===0&&!f.unreached.includes(c.id)).map(c=>{
     const entry=`• ${c.id} ${c.title}: 0/2`;
     const c1=c.id==='C1'?c1Feedback(r):null;
-    return c1?[entry,`  ${c1.explanation}`,...(c1.advice?[`  ${c1.advice}`]:[])].join('\n'):`${entry}\n  Эталон: ${c.quote}`;
-  });const p=r.identity||{},timing=timeoutSummary(r);return [`ТЕРРИТОРИЯ ФИТНЕСА — ${r.type==='shift'?'РАБОЧАЯ СМЕНА':'ТРЕНИРОВКА'}`,`Менеджер: ${p.name||'не указан'}`,`Клуб: ${p.club||'не указан'}`,`${r.clientName} · ${new Date(r.date).toLocaleString('ru-RU')}`,`Результат: ${r.result.total}/${2*window.TRAINING_DATA.checklist.length} · ${r.result.passed?'успешная запись':'запись не зачтена'} · ${r.outcome}`,`Доверие: ${r.trust}/100`,`Ранняя утечка цены / сухая презентация: ${r.earlyPriceLeak||r.result.earlyPriceLeak?'да':'нет'}`,...(timing?[timing]:[]),'',...(list.length?['Зоны роста:',...list]:['Все критерии выполнены.'])].join('\n')}
-  return {read,save,profile,summarizeHistory,text,timeoutSummary,c1Feedback,identity,saveIdentity};
+    const reason=f.notes.find(n=>n.id===c.id)?.text;
+    const example=r.answers?.find(a=>a?.criterion===c.id)?.standardExample||c.quote;
+    return !c1&&reason?entry+"\n  "+reason:c1?[entry,...(reason?[reason]:[]),`  ${c1.explanation}`,...(c1.advice?[`  ${c1.advice}`]:[])].join('\n'):`${entry}\n  Эталон: ${example}`;
+  });const p=r.identity||{},timing=timeoutSummary(r);return [`ТЕРРИТОРИЯ ФИТНЕСА — ${r.type==='shift'?'РАБОЧАЯ СМЕНА':'ТРЕНИРОВКА'}`,`Менеджер: ${p.name||'не указан'}`,`Клуб: ${p.club||'не указан'}`,`${r.clientName} · ${new Date(r.date).toLocaleString('ru-RU')}`,`Результат: ${r.result.total}/${2*window.TRAINING_DATA.checklist.length} · ${r.result.passed?'успешная запись':'запись не зачтена'} · ${r.outcome}`,`Доверие: ${r.trust}/100`,`Ранняя утечка цены / сухая презентация: ${r.earlyPriceLeak||r.result.earlyPriceLeak?'да':'нет'}`,...[timing,f.price,f.skipped].filter(Boolean),'',...(list.length?['Зоны роста:',...list]:(f.skipped?[]:['Все критерии выполнены.']))].join('\n')}
+  return {feedback,c6Reason,read,save,profile,summarizeHistory,text,timeoutSummary,c1Feedback,identity,saveIdentity};
 })();

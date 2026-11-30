@@ -72,7 +72,7 @@
       if(!answer)return;
       stopTimer();
       const before=session.trust;
-      session=TrainingEngine.choose(session,{...answer,criterion:opt.criterion,stopword:D.findStopPhrase(answer,opt.criterion)});
+      session=TrainingEngine.choose(session,{...answer,...(opt.criterion==='C8'&&!answer.events.includes('C8')?{standardExample:opt.answers.find(a=>a.events.includes('C8'))?.text}:{}),criterion:opt.criterion,stopword:D.findStopPhrase(answer,opt.criterion)});
       trustFX=session.trust>before?'trust-up':session.trust<before?'trust-down':'';
       rushLine='';
       if(session.done){finish();return}
@@ -134,25 +134,25 @@
     const note=timing?`<p class="note">${isFullShift?`<b>${esc(record.clientName)}</b> · `:''}${esc(timing)}</p>`:'';
     if(!missed.length)return note;
     const answers=Array.isArray(record.answers)?record.answers:[];
-    const cards=missed.map(c=>{
+    const f=TrainingReport.feedback(record);
+    const cards=missed.filter(c=>!f.unreached.includes(c.id)).map(c=>{
+      const reason=f.notes.find(n=>n.id===c.id)?.text;
       const c1=c.id==='C1'?TrainingReport.c1Feedback(record):null;
       const picked=c1?.greetingCompleted?answers[0]
         :answers.find(a=>a?.criterion===c.id||(typeof a?.id==='string'&&a.id.includes(`-${c.id}-`)));
+      if(!picked&&reason)return `<article class="review-card"><h3>${c.id} · ${esc(c.title)}</h3><p>${esc(reason)}</p>${c1?esc(c1.explanation):''}</article>`;
       const label=c1?.greetingCompleted?'Приветствие в звонке:':'Что ты выбрал:';
       const pickedText=picked?.text?esc(personalize(picked.text,record.identity||{}))
         :c1?'Выбранная реплика недоступна.':'Этап не достигнут — звонок завершился до этого шага.';
-      const paymentExample=c.id==='C8' && D.paymentExample(
-        D.clients.find(client=>client.id===record.clientId)?.starts[record.contextIndex],
-        answers.find(answer=>answer.criterion==='C7')?.reply
-      );
+      const paymentExample=c.id==='C8' && picked?.standardExample;
       const quote=String(paymentExample||c.quote||'').trim().replace(/^[«“”"]/, '').replace(/[»“”"]+[.!?…]*$/, '');
       const example=`<p><b>Эталон из методички:</b> <span class="review-quote">«${esc(quote)}»</span></p>`;
       const explanation=c1
         ? `<p><b>Причина незачёта:</b> ${esc(c1.explanation)}</p>${c1.advice?`<p><b>Что улучшить:</b> ${esc(c1.advice)}</p>`:''}${c1.greetingCompleted===false?example:''}`
-        : `<p><b>Почему это ошибка:</b> ${esc(c.rule)}</p>${example}`;
-      return `<article class="review-card"><h3>${c.id} · ${esc(c.title)} <small>0/2</small></h3><p><b>${label}</b> ${pickedText}</p>${picked?.earlyLeakTriggered?`<div class="stopword-feedback"><b>РАННЯЯ УТЕЧКА · ДОВЕРИЕ −8</b><p>Менеджер назвал годовую сумму или перешёл к стоимости и презентации до раскрытия двух улик. Клиент сильнее сопротивляется стоимости и хуже соглашается на визит.</p></div>`:''}${picked?.stopword?`<div class="stopword-feedback"><b>СТОП-ФРАЗА</b> · «${esc(picked.stopword.phrase)}»<p>Замена по стандарту: <q>${esc(paymentExample||picked.stopword.quote)}</q></p></div>`:''}${explanation}</article>`;
+        : `<p><b>Почему это ошибка:</b> ${esc(reason||c.rule)}</p>${example}`;
+      return `<article class="review-card"><h3>${c.id} · ${esc(c.title)} <small>0/2</small></h3><p><b>${label}</b> ${pickedText}</p>${picked?.stopword?`<div class="stopword-feedback"><b>СТОП-ФРАЗА</b> · «${esc(picked.stopword.phrase)}»<p>Замена по стандарту: <q>${esc(paymentExample||picked.stopword.quote)}</q></p></div>`:''}${explanation}</article>`;
     }).join('');
-    return note+`<details class="miss-review"><summary>${isFullShift?`${esc(record.clientName)} · `:''}${missed.length} критериев без баллов — раскрыть разбор</summary>${cards}</details>`;
+    return note+`<details class="miss-review"><summary>${isFullShift?`${esc(record.clientName)} · `:''}${missed.length} критериев без баллов — раскрыть разбор</summary>${cards}${[f.price,f.skipped].filter(Boolean).map(line=>`<p>${esc(line)}</p>`).join('')}</details>`;
   }
   function replay(record){
     mode='practice';
@@ -207,9 +207,9 @@
     shell(`<main class="result ${isFullShift?'noir-card':''}" style="--hero:url('assets/${D.manager}')"><div class="eyebrow">${isFullShift?'НУАР-КАРТОЧКА СМЕНЫ':mode==='shift'?'РАЗБОР СМЕНЫ':'РАЗБОР ТРЕНИРОВКИ'}</div><h1>${res.total}<small> / ${max}</small></h1><div class="outcome ${res.passed?'good':'bad'}">${isFullShift?'Результат рабочей смены':outcomeLabel(res.outcome)} · ${res.passed?'УСПЕШНО':'НЕ ЗАСЧИТАНО'}</div><p>${res.earlyPriceLeak?'Нарушение правил подачи цены или презентации снизило доверие и помешало засчитать запись.' : isFullShift?`Каждый звонок оценён отдельно по порогу 16/${callMax} и обязательным этапам.`:res.passed?'Обязательные этапы закрыты, звонок соответствует порогу.':`Для успешной записи нужно 16/${callMax} и по 2 балла в C4, C9 и C10.`}</p>${!isFullShift?`<p class="note">${esc(record.clientName)}</p>`:''}${saveWarning?`<p class="note" role="status">${esc(saveWarning)}</p>`:''}${detail}<div class="actions"><button class="primary" id="copy">Скопировать отчёт для РОПа</button><button class="secondary" id="replay">${isFullShift?'Переиграть последний звонок':'Переиграть этот звонок'}</button><button class="secondary" id="again">${mode==='shift'?'Новая смена':'Ещё тренировка'}</button><button class="secondary" id="profile">Профиль прогресса</button></div><div id="manualReport" hidden></div></main>`);
     const copyButton=root.querySelector('#copy');
     const status=r=>{
-      const misses=D.checklist.filter(c=>r.result.scores[c.id]===0).map(c=>c.id);
+      const misses=D.checklist.filter(c=>r.result.scores[c.id]===0&&r.answers?.some(a=>a?.criterion===c.id||a?.id?.includes(`-${c.id}-`))).map(c=>c.id);
       const mandatoryMisses=['C4','C9','C10'].filter(id=>r.result.scores[id]!==2);
-      return `${misses.length?`провалы (0/2): ${misses.join(', ')}`:'без провалов'} · ${mandatoryMisses.length?`обязательные этапы не закрыты: ${mandatoryMisses.join(', ')}`:'обязательные этапы C4, C9, C10 закрыты'} · ранняя утечка цены: ${r.earlyPriceLeak?'да':'нет'}`;
+      return `${misses.length?`провалы (0/2): ${misses.join(', ')}`:r.result.total===callMax?'без провалов':'нет зафиксированных ошибочных ответов'} · ${mandatoryMisses.length?`обязательные этапы не закрыты: ${mandatoryMisses.join(', ')}`:'обязательные этапы C4, C9, C10 закрыты'} · ранняя утечка цены: ${r.earlyPriceLeak||r.result.earlyPriceLeak?'да':'нет'}`;
     };
     const attribution='Симулятор «Ночная смена» · Автор: Павел Аринин';
     const report=isFullShift?[
@@ -218,7 +218,8 @@
       ...shiftCalls.map(call=>{
         const timing=TrainingReport.timeoutSummary(call);
         const c1=TrainingReport.c1Feedback(call);
-        return `${call.clientName}: ${call.result.total}/${callMax} · ${outcomeLabel(call.outcome)} · ${call.result.passed?'зачтено':'не зачтено'} · ${status(call)}${c1?` · C1: ${c1.explanation}`:''}${timing?` · ${timing}`:''}`;
+        const f=TrainingReport.feedback(call);
+        return `${call.clientName}: ${call.result.total}/${callMax} · ${outcomeLabel(call.outcome)} · ${call.result.passed?'зачтено':'не зачтено'} · ${status(call)}${c1?` · C1: ${[c1.explanation,c1.advice].filter(Boolean).join(' ')}`:''}${timing?` · ${timing}`:''}${[...f.notes.map(n=>n.id+' · '+n.text),f.price,f.skipped].filter(Boolean).map(line=>'\n'+line).join('')}`;
       }),
       `Итого ${res.total}/${max} · ${res.passed?'смена зачтена':'смена не зачтена'}`
     ]:[TrainingReport.text(record),status(record)];
@@ -238,7 +239,7 @@
   }
   function startDrill(criterionId){
     drillRoster=TrainingEngine.mix(D.clients).slice(0,3);
-    drill={criterionId,round:0,answer:null,client:null,options:null,context:null};
+    drill={criterionId,correct:0,round:0,answer:null,client:null,options:null,context:null};
     loadDrillRound();
     page='drill';
     render();
@@ -258,11 +259,11 @@
     drill.answer=null;
   }
   function drillScreen(){
-    if(drill.round>=3){shell(`<main class="panel drill-result"><div class="eyebrow">MICRO-DRILL · ЗАВЕРШЕНО</div><h1>Раунд за раундом.<br><em>Навык закреплён.</em></h1><p>Вы отработали ${drill.criterionId} на трёх архетипах. Результаты не добавлены в статистику смен.</p><button class="primary" id="toProfile">Вернуться в профиль</button></main>`);root.querySelector('#toProfile').onclick=()=>{page='profile';render()};return}
+    if(drill.round>=3){shell(`<main class="panel drill-result"><div class="eyebrow">MICRO-DRILL · ЗАВЕРШЕНО</div><h1>${drill.correct} из 3<br><em>${drill.correct===3?'Все ответы по стандарту.':drill.correct?'Часть ответов по стандарту.':'Стоит повторить этап.'}</em></h1><p>Вы отработали ${drill.criterionId} на трёх архетипах. Результаты не добавлены в статистику смен.</p><button class="primary" id="toProfile">Вернуться в профиль</button></main>`);root.querySelector('#toProfile').onclick=()=>{page='profile';render()};return}
     const c=drill.client,criterion=D.checklist.find(x=>x.id===drill.criterionId),picked=drill.answer;
     const example=drill.options.find(answer=>answer.events.includes(criterion.id))?.text ?? criterion.quote;
-    shell(`<main class="drill-view" style="--portrait:url('assets/${c.image}')"><div class="eyebrow">ОТРАБОТКА СЛАБОГО МЕСТА · РАУНД ${drill.round+1} ИЗ 3</div>${picked?`<h1>${esc(criterion.title)}</h1>`:''}<section class="dialog drill-dialog"><div class="avatar"></div><div><div class="eyebrow">${esc(c.name.toUpperCase())}</div><p class="customer">${esc(picked?picked.reply:drill.prompt)}</p><p class="context">${picked?`Ответ клиента на: «${esc(personalize(picked.text))}»`:''}</p></div></section>${picked?`<section class="drill-feedback ${picked.events.includes(drill.criterionId)?'correct':'incorrect'}"><b>${picked.events.includes(drill.criterionId)?'СТАНДАРТ СОБЛЮДЁН':'РАЗБЕРЁМ ОШИБКУ'}</b>${picked.events.includes(drill.criterionId)?'':`<p><strong>Почему это ошибка:</strong> ${esc(criterion.rule)}</p><p><strong>Эталон:</strong> <q>${esc(personalize(example))}</q></p>`}<button class="primary" id="nextDrill">${drill.round===2?'Завершить отработку':'Дальше'}</button></section>`:`<section class="choices">${drill.options.map((a,index)=>`<button class="answer"><span class="answer-key" aria-hidden="true">${index+1}</span><span class="answer-text">${esc(personalize(a.text))}</span></button>`).join('')}</section>`}</main>`);
-    if(picked)root.querySelector('#nextDrill').onclick=()=>{drill.round++;if(drill.round<3)loadDrillRound();page='drill';render()};else root.querySelectorAll('.choices .answer').forEach((b,index)=>b.onclick=()=>{drill.answer=drill.options[index];playSound(drill.answer.events.includes(drill.criterionId)?'correct':'error');render()});
+    shell(`<main class="drill-view" style="--portrait:url('assets/${c.image}')"><div class="eyebrow">ОТРАБОТКА СЛАБОГО МЕСТА · РАУНД ${drill.round+1} ИЗ 3</div>${picked?`<h1>${esc(criterion.title)}</h1>`:''}<section class="dialog drill-dialog"><div class="avatar"></div><div><div class="eyebrow">${esc(c.name.toUpperCase())}</div><p class="customer">${esc(picked?picked.reply:drill.prompt)}</p><p class="context">${picked?`Ответ клиента на: «${esc(personalize(picked.text))}»`:''}</p></div></section>${picked?`<section class="drill-feedback ${picked.events.includes(drill.criterionId)?'correct':'incorrect'}"><b>${picked.events.includes(drill.criterionId)?'СТАНДАРТ СОБЛЮДЁН':'РАЗБЕРЁМ ОШИБКУ'}</b>${picked.events.includes(drill.criterionId)?'':`<p><strong>Почему это ошибка:</strong> ${esc(criterion.id==='C6'?TrainingReport.c6Reason(picked):criterion.rule)}</p><p><strong>Эталон:</strong> <q>${esc(personalize(example))}</q></p>`}<button class="primary" id="nextDrill">${drill.round===2?'Завершить отработку':'Дальше'}</button></section>`:`<section class="choices">${drill.options.map((a,index)=>`<button class="answer"><span class="answer-key" aria-hidden="true">${index+1}</span><span class="answer-text">${esc(personalize(a.text))}</span></button>`).join('')}</section>`}</main>`);
+    if(picked)root.querySelector('#nextDrill').onclick=()=>{if(picked.events.includes(drill.criterionId))drill.correct++;drill.round++;if(drill.round<3)loadDrillRound();page='drill';render()};else root.querySelectorAll('.choices .answer').forEach((b,index)=>b.onclick=()=>{drill.answer=drill.options[index];playSound(drill.answer.events.includes(drill.criterionId)?'correct':'error');render()});
   }
   function playSound(kind){if(!soundOn)return;try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;audio=audio||new C();if(audio.state==='suspended')audio.resume();const now=audio.currentTime;const tones=kind==='success'?[[523,.24],[659,.3],[784,.36]]:kind==='hangup'?[[440,.13],[330,.18],[220,.24]]:kind==='correct'?[[740,.07],[980,.08]]:kind==='click'?[[880,.045]]:[[175,.13]];tones.forEach(([hz,dur],i)=>{const o=audio.createOscillator(),g=audio.createGain();o.type=(kind==='error'||kind==='timeout')?'triangle':'sine';o.frequency.setValueAtTime(hz,now+i*.09);g.gain.setValueAtTime(.0001,now+i*.09);g.gain.exponentialRampToValueAtTime(.12,now+i*.09+.012);g.gain.exponentialRampToValueAtTime(.0001,now+i*.09+dur);o.connect(g);g.connect(audio.destination);o.start(now+i*.09);o.stop(now+i*.09+dur+.01)})}catch{}}
   if(page==='choose')chooseScreen();else render();

@@ -923,3 +923,45 @@ test('Микроотработка показывает выбранный дв�
     app.choose('soft');assert.ok(app.root.innerHTML.includes('<q>'+expected+'</q>'));
   }
 });
+
+test('F-02: ошибки C6 с равным штрафом получают разные объяснения на экране и в отчёте',async()=>{
+  for(const [kind,word] of [['offTarget','другое направление'],['evasion','Подбор оставлен гостю']]){
+    const app=loadApp(false,undefined,{practiceOpening:3});
+    app.practice();
+    for(let i=0;i<5;i++)app.choose();
+    const option=app.stage().answers.find(a=>a.c6Error===kind);
+    assert.equal(option.delta,-8);
+    app.choose(a=>a===option);
+    for(let i=0;i<4;i++)app.choose();
+    await app.click('#copy');
+    for(const text of [app.root.innerHTML,app.clipboard()])assert.ok(text.includes(word));
+    const record=app.history()[0];
+    delete record.answers.find(a=>a.criterion==='C6').c6Error;
+    assert.match(app.report.text(record),/недостаточно данных для определения типа ошибки C6/u);
+  }
+});
+
+test('F-02: тайм-аут до ответа отделён от недостигнутых этапов и от ценового нарушения',async()=>{
+  const app=loadApp(true);app.practice();app.tick(33*5);
+  await app.click('#copy');
+  for(const text of [app.root.innerHTML,app.clipboard()]){
+    assert.match(text,/до первой реплики|Этап показан, ответ не выбран/u);
+    assert.equal(text.split('До этих этапов звонок не дошёл').length,2);
+  }
+  assert.equal((app.root.innerHTML.match(/class="review-card"/g)||[]).length,1);
+  const record=app.history()[0];
+  record.answers=[{criterion:'C1',text:'89.100 рублей',earlyLeakTriggered:true}];
+  delete record.timeouts;
+  const f=app.report.feedback(record);
+  assert.equal(f.unreached[0],'C2');
+  assert.match(f.price,/запрещённая годовая цена.*−8.*не засчитывается/u);
+});
+
+test('F-02: итог микроотработки соответствует трём фактическим ответам',()=>{
+  for(const [count,title] of [[0,'Стоит повторить этап'],[2,'Часть ответов по стандарту'],[3,'Все ответы по стандарту']]){
+    const app=loadApp(false);app.click('profile');app.click('drill-C6');
+    for(let i=0;i<3;i++){app.choose(i<count?'correct':'soft');app.click('#nextDrill')}
+    assert.ok(app.root.innerHTML.includes(count+' из 3'));
+    assert.ok(app.root.innerHTML.includes(title));
+  }
+});

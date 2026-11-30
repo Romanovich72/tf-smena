@@ -519,3 +519,5 @@ footer span { padding: 0 4px; color: var(--amber); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+.drill-result h1 { line-height: 1.2; padding-bottom: .3em; }
