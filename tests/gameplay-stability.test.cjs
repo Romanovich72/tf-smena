@@ -158,7 +158,7 @@ test('Семейные заметки раскрываются по очеред
   assert.equal(shift.find(record=>record.clientId==='analyst').contextIndex,3);
   assert.match(app.root.innerHTML,/>80<small> \/ 80/);
   await app.click('#copy');
-  assert.match(app.clipboard(),/Итого 80\/80 · смена зачтена/);
+  assert.match(app.clipboard(),/Итого: 80\/80 · смена зачтена/);
 });
 
 test('Обеденная ветка показывает только известные заметки, переигрывается и входит в смену 80/80',async()=>{
@@ -193,7 +193,7 @@ test('Обеденная ветка показывает только извес
   assert.equal(shift.find(call=>call.clientId==='driver').contextIndex,2);
   assert.match(app.root.innerHTML,/>80<small> \/ 80/);
   await app.click('#copy');
-  assert.match(app.clipboard(),/Итого 80\/80 · смена зачтена/);
+  assert.match(app.clipboard(),/Итого: 80\/80 · смена зачтена/);
 });
 
 test('Вечерняя ветка Максима раскрывает заметки и сохраняет контекст в звонке и смене',async()=>{
@@ -230,7 +230,7 @@ test('Вечерняя ветка Максима раскрывает замет
   assert.match(app.root.innerHTML,/>80<small> \/ 80/);
   await app.click('#copy');
   assert.match(app.clipboard(),/Менеджер: Марина · Клуб: Люблино/u);
-  assert.match(app.clipboard(),/Итого 80\/80 · смена зачтена/u);
+  assert.match(app.clipboard(),/Итого: 80\/80 · смена зачтена/u);
 });
 
 test('Групповые занятия Елены раскрывают заметки, переигрываются и дают смену 80/80',async()=>{
@@ -267,7 +267,7 @@ test('Групповые занятия Елены раскрывают заме
   assert.match(app.root.innerHTML,/>80<small> \/ 80/);
   await app.click('#copy');
   assert.match(app.clipboard(),/Менеджер: Марина · Клуб: Люблино/u);
-  assert.match(app.clipboard(),/Итого 80\/80 · смена зачтена/u);
+  assert.match(app.clipboard(),/Итого: 80\/80 · смена зачтена/u);
 });
 
 test('Персональный тренинг Елены раскрывает заметки, переигрывается и даёт смену 80/80',async()=>{
@@ -304,7 +304,7 @@ test('Персональный тренинг Елены раскрывает з
   assert.match(app.root.innerHTML,/>80<small> \/ 80/);
   await app.click('#copy');
   assert.match(app.clipboard(),/Менеджер: Марина · Клуб: Люблино/u);
-  assert.match(app.clipboard(),/Итого 80\/80 · смена зачтена/u);
+  assert.match(app.clipboard(),/Итого: 80\/80 · смена зачтена/u);
 });
 
 test('Ветка снижения веса Ильи раскрывает заметки, переигрывается и входит в смену 80/80',async()=>{
@@ -341,7 +341,7 @@ test('Ветка снижения веса Ильи раскрывает зам�
   assert.match(app.root.innerHTML,/>80<small> \/ 80/);
   await app.click('#copy');
   assert.match(app.clipboard(),/Менеджер: Марина · Клуб: Люблино/u);
-  assert.match(app.clipboard(),/Итого 80\/80 · смена зачтена/u);
+  assert.match(app.clipboard(),/Итого: 80\/80 · смена зачтена/u);
 });
 
 test('Силовой сценарий Ильи сохраняет заметки, контекст переигрывания и отчёт смены',async()=>{
@@ -380,7 +380,7 @@ test('Силовой сценарий Ильи сохраняет заметки
   assert.match(app.root.innerHTML,/>80<small> \/ 80/);
   await app.click('#copy');
   assert.match(app.clipboard(),/Менеджер: Марина · Клуб: Люблино/u);
-  assert.match(app.clipboard(),/Итого 80\/80 · смена зачтена/u);
+  assert.match(app.clipboard(),/Итого: 80\/80 · смена зачтена/u);
 });
 
 const c1Card=app=>app.root.innerHTML.match(/<h3>C1 · [\s\S]*?<\/article>/u)?.[0];
@@ -491,8 +491,13 @@ test('Смена показывает и копирует причину нез�
   const lines=app.clipboard().split('\n');
   const withExplanation=lines.filter(line=>line.includes('Обращений по имени'));
   assert.equal(withExplanation.length,1);
-  assert.match(withExplanation[0],/^Торопыга за рулём: 16\/20.*C1: Корпоративное приветствие выполнено/u);
-  assert.match(lines.join('\n'),/Итого 76\/80 · смена не зачтена/u);
+  const driver=app.history().find(call=>call.clientId==='driver');
+  const greeting=driver.answers[0].text.replaceAll('Анастасия','Анна').replaceAll('Южное Бутово','Люблино');
+  const block=app.clipboard().split('\n\n').find(text=>text.startsWith(driver.shiftCallIndex+'. Торопыга за рулём'));
+  assert.match(block,/^\d\. Торопыга за рулём — 16\/20 \(не зачтено\)\n.*Не закрыты обяз\.: C4 \([^)]+\)/u);
+  assert.ok(block.includes('- C1 · Приветствие и имя: «'+greeting+'»\n'+withExplanation[0]));
+  assert.match(withExplanation[0],/^  ↳ Корпоративное приветствие выполнено/u);
+  assert.match(lines.join('\n'),/Итого: 76\/80 · смена не зачтена/u);
 });
 
 const rushReminder='У меня мало времени. Давайте быстрее, пожалуйста.';
@@ -609,7 +614,8 @@ test('Таймер — отдельные события, один интерв�
   await app.click('#copy');
   assert.match(app.clipboard(),/Истечения времени: 5\. Этапы: C1\./);
   assert.equal(app.clipboard().split('Истечения времени').length,2);
-  assert.match(app.clipboard(),/Доверие: 10\/100/u);
+  assert.match(app.clipboard(),/Доверие 10\/100/u);
+  assert.match(app.clipboard(),/- C1 · Приветствие и имя: ответ не выбран \(тайм-аут\)\n  ↳ Звонок завершился до первой реплики менеджера\./u);
   app.click('#again');
   assert.equal(app.intervals.size,1);
   const beforeNavigation=app.intervals.values().next().value;
@@ -676,7 +682,7 @@ test('Профиль группирует две полные, одну неза
   assert.match(app.root.innerHTML,/>80<small> \/ 80/);
   await app.click('#copy');
   assert.match(app.clipboard(),/Менеджер: Анна · Клуб: Южное Бутово/);
-  assert.match(app.clipboard(),/Итого 80\/80 · смена зачтена/);
+  assert.match(app.clipboard(),/Итого: 80\/80 · смена зачтена/);
   app.click('#profile');
   assert.match(app.root.innerHTML,/<b>1<\/b><span>ЗАВЕРШЁННЫЕ СМЕНЫ/);
   assert.equal(savedHistory(app).shiftCalls-savedHistory(app).legacyShiftCalls,4);
@@ -820,11 +826,13 @@ test('Частичный и полный отказ записи смены со
     assert.match(app.root.innerHTML,/outcome good/);
     assert.equal((app.root.innerHTML.match(/<strong>20\/20<\/strong>/g)||[]).length,4);
     await app.click('#copy');
-    assert.equal((app.clipboard().match(/20\/20 · /g)||[]).length,4);
-    assert.match(app.clipboard(),/Итого 80\/80 · смена зачтена/);
+    const sections=app.clipboard().split('\n\n');
+    assert.equal(sections.length,6);
+    for(let i=1;i<=4;i++)assert.match(sections[i],new RegExp('^'+i+'\\. .+ — 20/20 \\(зачтено\\)\\nЖелезная запись · Доверие \\d+/100$','u'));
+    assert.match(app.clipboard(),/Итого: 80\/80 · смена зачтена/);
     if(count){
       assert.ok(app.root.innerHTML.includes('Не удалось сохранить в историю '+count+' из 4 звонков'));
-      assert.ok(app.clipboard().includes('Не сохранено в истории браузера: '+count+' из 4 звонков'));
+      assert.match(sections[5],new RegExp('^Не сохранено в истории браузера: '+count+' из 4 звонков\\.\\nСимулятор «Ночная смена» · Автор: Павел Аринин$','u'));
     }else{
       assert.doesNotMatch(app.root.innerHTML,/Не удалось сохранить в историю/);
       assert.doesNotMatch(app.clipboard(),/Не сохранено в истории/);
@@ -1225,8 +1233,59 @@ test('Отчёт полной смены содержит персонализи
   assert.equal(app.history()[0].result.scores.C1,0);
   await app.click('#copy');
   const personalized=failed.text.replaceAll('Анастасия','Марина').replaceAll('Южное Бутово','Люблино');
-  assert.ok(app.clipboard().includes('C1 · Выбранная реплика: '+personalized));
-  assert.equal((app.clipboard().match(/Выбранная реплика:/gu)||[]).length,1);
-  assert.match(app.clipboard(),/ранняя утечка цены: нет/u);
+  assert.ok(app.clipboard().includes('- C1 · Приветствие и имя: «'+personalized+'»\n  ↳ '));
+  assert.equal((app.clipboard().match(/^- /gmu)||[]).length,1);
+  assert.doesNotMatch(app.clipboard(),/Выбранная реплика:|ранняя утечка цены: нет|провалы \(0\/2\)/u);
   assert.match(app.clipboard(),/Автор: Павел Аринин/u);
+});
+
+test('Массовые ошибки и обрыв по тайм-ауту сохраняют реплики и порядок ходов в отчёте смены',async()=>{
+  const app=loadApp(true);
+  app.engine.mix=list=>[...list];
+  const start=app.engine.start;
+  app.engine.start=(client,mode)=>start(client,mode,0);
+  app.setIdentity('Марина','Люблино');
+  app.click('#shift');
+  app.choose(answer=>!answer.events.length&&answer.text.includes('Анастасия'));
+  app.choose(answer=>app.data.quotesAnnualPrice(answer.text));
+  assert.equal(app.stage().criterion,'C3');
+  while(!app.history().length)app.tick(33);
+
+  for(let call=1;call<4;call++){
+    for(let i=0;i<5;i++)app.choose();
+    while(app.history().length===call){
+      const option=app.stage().answers.filter(answer=>!answer.events.length&&!answer.rough)
+        .sort((a,b)=>b.delta-a.delta||a.id.localeCompare(b.id))[0];
+      assert.ok(option);
+      app.choose(answer=>answer===option);
+    }
+  }
+
+  await app.click('#copy');
+  const records=app.history();
+  const report=app.clipboard();
+  const [header,...sections]=report.split('\n\n');
+  const footer=sections.pop();
+  assert.equal(sections.length,4);
+  const total=records.reduce((sum,call)=>sum+call.result.total,0);
+  assert.equal(header,`ТФ — ОТЧЁТ ПО СМЕНЕ\nМенеджер: Марина · Клуб: Люблино\nИтого: ${total}/80 · смена не зачтена`);
+  assert.equal(footer,'Симулятор «Ночная смена» · Автор: Павел Аринин');
+  assert.equal(sections[0].split('\n')[0],'1. Душный скептик / Аналитик — 0/20 (не зачтено)');
+  const title=id=>app.data.checklist.find(criterion=>criterion.id===id).title;
+  assert.ok(sections[0].includes('Не закрыты обяз.: '+['C4','C9','C10'].map(id=>id+' ('+title(id)+')').join(', ')+' · Истечения времени:'));
+  assert.ok(sections[0].includes('- C3 · '+title('C3')+': ответ не выбран (тайм-аут)'));
+  assert.match(sections[0],/- C3 · [^\n]+: ответ не выбран \(тайм-аут\)\n  ↳ Этап показан, ответ не выбран: время истекло\.\n⚠ Названа запрещённая годовая цена 89 100\./u);
+  assert.ok(sections[0].endsWith('Не пройдено этапов: '+app.report.feedback(records[0]).unreached.length+'.'));
+  assert.doesNotMatch(report,/ранняя утечка цены:|провалы \(0\/2\)|Анастасия|Южное Бутово/u);
+
+  let quotedMoves=0;
+  records.forEach((call,index)=>{
+    const expected=call.answers.filter(answer=>call.result.scores[answer.criterion]===0)
+      .map(answer=>`- ${answer.criterion} · ${title(answer.criterion)}: «${answer.text.replaceAll('Анастасия','Марина').replaceAll('Южное Бутово','Люблино')}»`);
+    const actual=sections[index].split('\n').filter(line=>/^- C\d+ · [^\n]+: «/u.test(line));
+    assert.deepEqual(actual,expected);
+    quotedMoves+=expected.length;
+  });
+  assert.ok(quotedMoves>=12);
+  assert.match(sections[1],/- C6 · [^\n]+: «[^\n]+»\n  ↳ [^\n]+\n- C9 · [^\n]+: «[^\n]+»\n- C7 · [^\n]+: «/u);
 });

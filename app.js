@@ -274,18 +274,42 @@
     const report=isFullShift?[
       'ТФ — ОТЧЁТ ПО СМЕНЕ',
       `Менеджер: ${reportIdentity.name||'не указан'} · Клуб: ${reportIdentity.club||'не указан'}`,
-      ...shiftCalls.map(call=>{
+      `Итого: ${res.total}/${max} · ${res.passed?'смена зачтена':'смена не зачтена'}`,
+      '',
+      ...shiftCalls.flatMap((call,index)=>{
+        const {scores,total,passed}=call.result;
         const timing=TrainingReport.timeoutSummary(call);
         const c1=TrainingReport.c1Feedback(call);
         const f=TrainingReport.feedback(call);
-        const replies=(call.answers||[]).flatMap(answer=>{
-          const criterion=answer?.criterion||answer?.id?.match(/-(C\d+)-/)?.[1];
-          if(!answer?.text||call.result.scores[criterion]!==0)return [];
-          return [`${criterion} · Выбранная реплика: ${personalize(answer.text,call.identity||{})}`];
-        });
-        return `${call.clientName}: ${call.result.total}/${callMax} · ${outcomeLabel(call.outcome)} · ${call.result.passed?'зачтено':'не зачтено'} · ${status(call)} · Доверие: ${call.trust}/100${c1?` · C1: ${[c1.explanation,c1.advice].filter(Boolean).join(' ')}`:''}${timing?` · ${timing}`:''}${[...replies,...f.notes.map(n=>n.id+' · '+n.text),f.price,f.skipped].filter(Boolean).map(line=>'\n'+line).join('')}`;
-      }),
-      `Итого ${res.total}/${max} · ${res.passed?'смена зачтена':'смена не зачтена'}`
+        const mandatoryMisses=D.checklist.filter(({id})=>['C4','C9','C10'].includes(id)&&scores[id]!==2)
+          .map(({id,title})=>`${id} (${title})`);
+        const lines=[
+          `${index+1}. ${call.clientName} — ${total}/${callMax} (${passed?'зачтено':'не зачтено'})`,
+          [`${outcomeLabel(call.outcome)} · Доверие ${call.trust}/100`,
+            mandatoryMisses.length?`Не закрыты обяз.: ${mandatoryMisses.join(', ')}`:'',timing].filter(Boolean).join(' · ')
+        ];
+        const answers=call.answers||[];
+        const turns=answers.map(picked=>({id:picked.criterion||picked.id?.match(/-(C\d+)-/)?.[1],picked}));
+        const terminal=call.timeouts?.at(-1);
+        if(call.outcome==='hangup'&&terminal?.trustAfter<=15&&!turns.some(turn=>turn.id===terminal.criterion)){
+          turns.push({id:terminal.criterion});
+        }
+        for(const {id,picked} of turns){
+          if(scores[id]!==0||f.unreached.includes(id))continue;
+          const text=id==='C1'&&c1?.greetingCompleted?answers[0]?.text:picked?.text;
+          const title=D.checklist.find(criterion=>criterion.id===id).title;
+          if(text)lines.push(`- ${id} · ${title}: «${personalize(text,call.identity||{})}»`);
+          else if(!picked)lines.push(`- ${id} · ${title}: ответ не выбран (тайм-аут)`);
+          else continue;
+          const explanation=id==='C1'?c1?.explanation:f.notes.find(note=>note.id===id)?.text;
+          if(explanation)lines.push(`  ↳ ${explanation}`);
+        }
+        if(call.earlyPriceLeak||call.result.earlyPriceLeak){
+          lines.push(`⚠ ${f.price||'Нарушение правил подачи цены (незачёт).'}`);
+        }
+        if(f.unreached.length)lines.push(`Не пройдено этапов: ${f.unreached.length}.`);
+        return [...lines,''];
+      })
     ]:[TrainingReport.text(record),status(record)];
     if(unsavedCalls)report.push(isFullShift
       ? `Не сохранено в истории браузера: ${unsavedCalls} из ${shiftCalls.length} звонков.`
