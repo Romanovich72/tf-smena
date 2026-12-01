@@ -149,8 +149,8 @@ test('four archetypes produce coherent, non-repeating ideal call transcripts', (
       `${client.id}: C7 leads into payment terms`);
     const priceOffer = ideal.find(turn => turn.criterion === 'C7').manager;
     assert.doesNotMatch(priceOffer, /89\s?100\s?₽/i, `${client.id}: C7 states the annual price in rubles`);
-    assert.match(priceOffer, /в среднем от 4\s?000\s?₽ в месяц/i, `${client.id}: C7 includes the monthly equivalent`);
-    assert.match(priceOffer, /(плавани|вечерн|комфорт|тишин|поддерж|после работы)/i,
+    assert.match(priceOffer, /в среднем от 5\s?000 до 8\s?000\s?₽ в месяц/i, `${client.id}: C7 includes the monthly equivalent`);
+    assert.match(priceOffer, ({analyst:/спокойного плавания/i,driver:/коротких тренировок по пути домой/i,woman:/отдыха в тихой аквазоне/i,novice:/поддержкой на старте/i})[client.id],
       `${client.id}: C7 connects price to client value`);
     assert.match(priceOffer, /12 месяцев/i,
       `${client.id}: C7 names payment formats`);
@@ -375,7 +375,7 @@ test('every missed criterion produces a persona-aware recovery answer on the nex
   const expectedSignals = {
     'C6>C9': /(10 минут|7.?10 минут)/i,
     'C9>C7': /(точн(ые|ый|ого)|дату|время|слот|закрепим)/i,
-    'C7>C8': /в среднем от 4\s?000\s?₽ в месяц/i
+    'C7>C8': /в среднем от 5\s?000 до 8\s?000\s?₽ в месяц/i
   };
   const chooseFor = (session, criterion, predicate) => {
     const stage = TrainingEngine.options(session);
@@ -547,7 +547,7 @@ test('all openings adapt all four next-step choices after every soft and hard an
               `${client.id}: C7 respects a customer who is not ready to plan a visit`);
           }
           if (failedCriterion === 'C7') {
-            assert.ok(next.answers.every(answer => /в среднем от 4\s?000\s?₽/.test(answer.text)),
+            assert.ok(next.answers.every(answer => /в среднем от 5\s?000 до 8\s?000\s?₽/.test(answer.text)),
               `${client.id}: C8 supplies the missing annual total before payment terms`);
           }
 
@@ -777,8 +777,8 @@ test('C2 получает согласие, а C6 показывает два н
       assert.match(offer.text, /^[^?]+\?$/u);
       if (clues.length === 2) {
         const features = {
-          analyst: [/бассейн 25 метров/, /термальная зона/i],
-          driver: [/парковка/i, /дублирующ.*тренажёр/i],
+          analyst: [/расписание взрослой чаши/, /термальная зона/i],
+          driver: [/маршрут до клуба/i, /дублирующ.*тренажёр/i],
           woman: [/взрослая чаша/i, /покажу.*когда идут детские занятия/iu, /СПА/],
           novice: [/инструктаж/, /кардио-зон/]
         };
@@ -1132,7 +1132,7 @@ test('Семейный Алексей выпадает случайно, а во
       if (criterion==='C7') {
         const [value, price] = best.text.split('При карте на 12 месяцев');
         assert.match(value,/на встрече.*(?:час|время)/iu);
-        assert.match(price,/в среднем от 4 000 ₽ в месяц.*оплаты взрослой карты на год\?$/u);
+        assert.match(price,/в среднем от 5 000 до 8 000 ₽ в месяц.*оплаты взрослой карты на год\?$/u);
         if (missed.includes('C4')) assert.doesNotMatch(value,/вернуться|без лишних поездок/u);
         assert.match(best.reply,/Вносить всё сразу неудобно.*распределить расходы\?/u);
         const payment=TrainingEngine.options(TrainingEngine.choose(call,best)).answers.find(a=>a.events.includes('C8'));
@@ -1240,9 +1240,9 @@ test('Обеденная ветка Максима учитывает восем
       }
       if(criterion==='C7'){
         if(!missed.includes('C3')&&!missed.includes('C4')){
-          assert.equal(best.text,'Сможете совмещать силовые и кардио в одном клубе рядом с работой. При карте на 12 месяцев — в среднем от 4 000 ₽ в месяц. Обсудим оплату годовой карты?');
+          assert.equal(best.text,'Сможете совмещать силовые и кардио в одном клубе рядом с работой. При карте на 12 месяцев — в среднем от 5 000 до 8 000 ₽ в месяц. Обсудим оплату годовой карты?');
         } else {
-          assert.match(best.text,/^На встрече.+При карте на 12 месяцев — в среднем от 4 000 ₽ в месяц.+оплату годовой карты\?$/u);
+          assert.match(best.text,/^На встрече.+При карте на 12 месяцев — в среднем от 5 000 до 8 000 ₽ в месяц.+оплату годовой карты\?$/u);
         }
         assert.match(best.reply,/^Помесячно.*Как это работает\?/u);
       }
@@ -1338,7 +1338,7 @@ test('Вечернее восстановление Максима учитыв�
         }
       }
       if(criterion==='C7'){
-        assert.match(best.text,/^.+При карте на 12 месяцев — в среднем от 4 000 ₽ в месяц.+оплате годовой карты\?$/u);
+        assert.match(best.text,/^.+При карте на 12 месяцев — в среднем от 5 000 до 8 000 ₽ в месяц.+оплате годовой карты\?$/u);
         assert.equal(best.reply,'На год не возьму. Есть карта с оплатой по месяцам?');
       }
       if(criterion==='C10'){
@@ -1452,7 +1452,7 @@ test('Групповые занятия Елены учитывают раскр
         }
       }
       if(criterion==='C7'){
-        assert.match(best.text,/^Групповые занятия предусмотрены картами\. По вашей карте сверим доступные классы\..+При карте на 12 месяцев — в среднем от 4 000 ₽ в месяц.+оплате годовой карты\?$/u);
+        assert.match(best.text,/^Групповые занятия предусмотрены картами\. По вашей карте сверим доступные классы\..+При карте на 12 месяцев — в среднем от 5 000 до 8 000 ₽ в месяц.+оплате годовой карты\?$/u);
         assert.match(best.reply,/не хочу покупать карту на год.*без годовой карты\?/u);
       }
       if(criterion==='C10'){
@@ -1560,7 +1560,7 @@ test('Персональный тренинг Елены разделяет ви
         }
       }
       if(criterion==='C7'){
-        assert.match(best.text,/^Вводная тренировка — в стартовом пакете, сверим наполнение карты\. Дальше персональные занятия оплачиваются отдельно\..+При карте на 12 месяцев — в среднем от 4 000 ₽ в месяц.+оплате годовой карты\?$/u);
+        assert.match(best.text,/^Вводная тренировка — в стартовом пакете, сверим наполнение карты\. Дальше персональные занятия оплачиваются отдельно\..+При карте на 12 месяцев — в среднем от 5 000 до 8 000 ₽ в месяц.+оплате годовой карты\?$/u);
         assert.match(best.reply,/годовой картой я пока сомневаюсь/u);
       }
       if(criterion==='C10'){
@@ -1678,7 +1678,7 @@ test('Снижение веса у Ильи учитывает нейтраль�
         assert.match(best.reply,/сколько стоит карта\?/u);
       }
       if(criterion==='C7'){
-        assert.match(best.text,/предусмотрена ли вводная.*При карте на 12 месяцев — в среднем от 4 000 ₽ в месяц.+оплате годовой карты\?$/u);
+        assert.match(best.text,/предусмотрена ли вводная.*При карте на 12 месяцев — в среднем от 5 000 до 8 000 ₽ в месяц.+оплате годовой карты\?$/u);
         assert.match(best.reply,/карту на год пока не хочу.*по месяцам/u);
       }
       if(criterion==='C8'){
@@ -1959,7 +1959,7 @@ test('C7 → C8 → C10: годовая карта, барьер платежа,
       kinds.add(kind);
       if(price.events.includes('C7')){
         assert.equal(kind,expected[client.id][opening]);
-        assert.match(price.text,/в среднем от 4 000 ₽ в месяц/iu);
+        assert.match(price.text,/в среднем от 5 000 до 8 000 ₽ в месяц/iu);
         assert.match(price.text,/12 месяцев/iu);
         assert.match(price.text,/годов|на год/iu);
         assert.doesNotMatch(price.text,/рекуррент|автоспис|89\s?100|плат[её]ж.{0,20}4 000/iu);
@@ -1987,7 +1987,7 @@ test('C7 → C8 → C10: годовая карта, барьер платежа,
       if(kind!=='noYear')assert.doesNotMatch(standard,/рекуррент|автосписан|вступительн/iu);
       for(const answer of rows){
         assert.doesNotMatch(answer.text,forbidden);
-        assert.doesNotMatch(answer.text.replaceAll('4 000','').replaceAll('12 месяцев',''),/\d/u);
+        assert.doesNotMatch(answer.text.replaceAll('5 000 до 8 000','').replaceAll('12 месяцев',''),/\d/u);
         const close=TrainingEngine.choose(next,answer);
         assert.equal(TrainingEngine.score(close).C8,answer===rows[0]?2:0);
         assert.equal(close.answers.at(-1).earlyLeakTriggered,false);
@@ -2316,4 +2316,9 @@ test('C3–C6 сохраняют предел 1.5× на всех достижи
   assert.equal(checked,16886);
   assert.ok(withoutName>0);
   assert.ok(afterError>0);
+});
+
+test('Сетевые сценарии обходятся без прежней цены и локальных характеристик',()=>{
+  const source=fs.readFileSync(path.join(__dirname,'../scenarios.js'),'utf8');
+  assert.doesNotMatch(source,/4[ \u00a0\u202f]?000|Южном Бутове|парковк|морск[а-яё]* вод/iu);
 });

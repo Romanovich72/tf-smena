@@ -11,7 +11,7 @@
   let timerId=null,rushLine='',trustFX='',cachedOptions=null,cachedKey='',identity=TrainingReport.identity(),drill=null,audio=null;
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const plainStopPhrase=s=>String(s??'').trim().replace(/^[«“"]+/, '').replace(/[»”"]+$/, '');
-  const personalize=(s,details=identity)=>String(s??'').replaceAll('Анастасия',()=>details.name||'Анастасия').replaceAll('Южное Бутово',()=>details.club||'Южное Бутово');
+  const personalize=(s,details=identity)=>String(s??'').replaceAll('Анастасия',()=>details.name||'Анастасия').replaceAll('Территория Фитнеса Южное Бутово',()=>['Территория Фитнеса',details.club?.trim()].filter(Boolean).join(' '));
   function shell(content){
     root.innerHTML=`<header class="top"><a class="brand" href="#" data-go="home">ТФ <span> / НОЧНАЯ СМЕНА</span></a><nav><button data-go="home">Тренажёр</button><button data-go="profile">Профиль</button><button id="soundToggle" class="sound-toggle" aria-pressed="${soundOn}">${soundOn?'♫ Звук: вкл':'♫ Звук: выкл'}</button></nav></header>${content}<footer>РЕЗУЛЬТАТИВНЫЙ ВХОДЯЩИЙ ЗВОНОК 2.0 <span>·</span> СТАНДАРТ ТФ <span>·</span> РАЗРАБОТКА: ПАВЕЛ АРИНИН</footer>`;
     document.onkeydown=e=>{if(!/^[1-4]$/.test(e.key)||e.altKey||e.ctrlKey||e.metaKey)return;const target=e.target,tag=target?.tagName?.toLowerCase();if(['input','textarea','select'].includes(tag)||target?.isContentEditable)return;const button=root.querySelectorAll('.choices .answer')[Number(e.key)-1];if(button){e.preventDefault();button.click()}};

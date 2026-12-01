@@ -1289,3 +1289,10 @@ test('Массовые ошибки и обрыв по тайм-ауту сох�
   assert.ok(quotedMoves>=12);
   assert.match(sections[1],/- C6 · [^\n]+: «[^\n]+»\n  ↳ [^\n]+\n- C9 · [^\n]+: «[^\n]+»\n- C7 · [^\n]+: «/u);
 });
+
+test('Свободная тренировка без клуба показывает название сети один раз',()=>{
+  const app=loadApp(false);
+  app.practice();
+  assert.match(app.root.innerHTML,/Территория Фитнеса, менеджер/u);
+  assert.doesNotMatch(app.root.innerHTML,/Южное Бутово|Территория Фитнеса Территория Фитнеса/u);
+});

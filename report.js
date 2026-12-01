@@ -130,7 +130,7 @@ window.TrainingReport = (() => {
     const advice=[];
     if(!greetingCompleted){
       const greetingAdvice=hasNameSnapshot&&{'2':'Представься','3':'Назови клуб'}[variant];
-      const nextGreeting=greetingAdvice||'Назови клуб и представься';
+      const nextGreeting=greetingAdvice||(askedName===false?'Назови клуб, представься':'Назови клуб и представься');
       advice.push(askedName===false?`${nextGreeting} и уточни, как обращаться к гостю.`:`${nextGreeting} по корпоративному стандарту.`);
     }
     if(askedName===false){
