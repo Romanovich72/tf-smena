@@ -2322,3 +2322,45 @@ test('Сетевые сценарии обходятся без прежней �
   const source=fs.readFileSync(path.join(__dirname,'../scenarios.js'),'utf8');
   assert.doesNotMatch(source,/4[ \u00a0\u202f]?000|Южном Бутове|парковк|морск[а-яё]* вод/iu);
 });
+
+test('7.4.1: один промах на C4 сохраняет возможность выполнить C1 во всех сценариях', () => {
+  for (const client of clients) for (const [index] of client.starts.entries()) {
+    for (const choice of [0, 1, 2, 3]) {
+      let call = TrainingEngine.start(client, 'shift', index);
+      while (!call.done) {
+        const {criterion, answers} = TrainingEngine.options(call);
+        const picked = criterion === 'C4' && choice
+          ? answers.find(a => a.id.endsWith('-' + choice))
+          : answers.find(a => a.events.includes(criterion));
+        assert.ok(picked);
+        if (client.id === 'woman' && index === 1 && criterion === 'C4' && choice === 3)
+          assert.equal(picked.text, 'Могу объяснить, чем отличаются карты. Какой срок вы хотели бы сравнить первым?');
+        call = TrainingEngine.choose(call, picked);
+      }
+      const result = TrainingEngine.result(call);
+      assert.ok(call.nameKnown && call.answers.filter(a => a.addressedGuestByName).length >= 2, client.id + '/' + index);
+      assert.equal(result.scores.C1, 2);
+      assert.equal(result.total, choice ? 18 : 20);
+      assert.equal(result.passed, !choice);
+    }
+  }
+});
+
+test('7.4.1: вечернее плавание Максима учитывает доступность термальной зоны', () => {
+  const client = clients.find(c => c.id === 'driver');
+  for (const missExperience of [false, true]) {
+    let call = TrainingEngine.start(client, 'shift', 3);
+    while (!call.done) {
+      const {criterion, answers} = TrainingEngine.options(call);
+      const picked = criterion === 'C3' && missExperience
+        ? answers.find(a => !a.events.includes(criterion) && !a.rough)
+        : answers.find(a => a.events.includes(criterion));
+      if (['C6', 'C9', 'C7'].includes(criterion))
+        assert.match(picked.text, /есть ли термальная зона|если термальная зона доступна/iu);
+      if (criterion === 'C6') assert.match(picked.text, /дорож|расписание/iu);
+      if (criterion === 'C9') assert.match(picked.text, /10 минут/iu);
+      if (criterion === 'C7') assert.match(picked.text, /5 000 до 8 000 ₽ в месяц/u);
+      call = TrainingEngine.choose(call, picked);
+    }
+  }
+});

@@ -389,7 +389,7 @@ test('Правильное приветствие остаётся контек�
   for(const clientId of ['driver','woman']){
     const app=loadApp(false,undefined,{practiceClient:clientId,practiceOpening:1});
     app.practice(clientId);
-    for(let i=0;i<10;i++)app.choose(i===3?a=>a.id.endsWith('-C4-2'):'correct');
+    for(let i=0;i<10;i++)app.choose(i===1?a=>a.id.endsWith('-C2-2'):i===3?a=>a.id.endsWith('-C4-2'):'correct');
     const [record]=app.history();
     assert.equal(record.result.scores.C1,0);
     assert.equal(record.nameKnown,true);
@@ -483,9 +483,9 @@ test('Смена показывает и копирует причину нез�
   app.click('#shift');
   for(let call=0;call<4;call++){
     const isDriver=app.root.innerHTML.includes('ТОРОПЫГА ЗА РУЛЁМ');
-    for(let i=0;i<10;i++)app.choose(isDriver&&i===3?a=>a.id==='driver-C4-2':'correct');
+    for(let i=0;i<10;i++)app.choose(isDriver&&i===1?a=>a.id==='driver-C2-2':isDriver&&i===3?a=>a.id==='driver-C4-2':'correct');
   }
-  assert.match(app.root.innerHTML,/76<small> \/ 80/u);
+  assert.match(app.root.innerHTML,/74<small> \/ 80/u);
   assert.match(c1Card(app),/Обращений по имени: 1 из 2 необходимых/u);
   await app.click('#copy');
   const lines=app.clipboard().split('\n');
@@ -494,10 +494,10 @@ test('Смена показывает и копирует причину нез�
   const driver=app.history().find(call=>call.clientId==='driver');
   const greeting=driver.answers[0].text.replaceAll('Анастасия','Анна').replaceAll('Южное Бутово','Люблино');
   const block=app.clipboard().split('\n\n').find(text=>text.startsWith(driver.shiftCallIndex+'. Торопыга за рулём'));
-  assert.match(block,/^\d\. Торопыга за рулём — 16\/20 \(не зачтено\)\n.*Не закрыты обяз\.: C4 \([^)]+\)/u);
+  assert.match(block,/^\d\. Торопыга за рулём — 14\/20 \(не зачтено\)\n.*Не закрыты обяз\.: C4 \([^)]+\)/u);
   assert.ok(block.includes('- C1 · Приветствие и имя: «'+greeting+'»\n'+withExplanation[0]));
   assert.match(withExplanation[0],/^  ↳ Корпоративное приветствие выполнено/u);
-  assert.match(lines.join('\n'),/Итого: 76\/80 · смена не зачтена/u);
+  assert.match(lines.join('\n'),/Итого: 74\/80 · смена не зачтена/u);
 });
 
 const rushReminder='У меня мало времени. Давайте быстрее, пожалуйста.';
